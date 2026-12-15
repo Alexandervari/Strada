@@ -1,4 +1,5 @@
 import {nearestJoint} from './bays.js'
+import {newCasing,stepCasing} from './casing.js'
 import {shoulderContact} from './road-detail.js'
 import {resetRotors,resetWing} from './thermals.js'
 import {bridges,clamp,mix,noise,ranges,smooth} from './route.js'
@@ -17,7 +18,7 @@ const patches=[
 
 function wheel(x,z){
   return {x,z,d:0,l:0,load:0,grip:1,shoulder:0,paint:0,puddle:0,film:0,
-    skim:0,capacity:0,fx:0,fy:0,contactUse:0,pressure:1,leak:0,
+    skim:0,capacity:0,fx:0,fy:0,contactUse:0,...newCasing(),
     joint:0,relief:0,travel:0,drag:0,stud:0,clacks:0,strength:0,steel:false}
 }
 
@@ -27,7 +28,7 @@ export function resetRide(s){
   const {x,f,r}=patches[s.carId]
   s.ride={
     wheels:[wheel(-x,f),wheel(x,f),wheel(-x,r),wheel(x,r)], // FL FR RL RR
-    front:0,rear:0,frontSplit:0,rearSplit:0,track:x*2,water:0,drag:0,
+    burstMask:0,front:0,rear:0,frontSplit:0,rearSplit:0,track:x*2,water:0,drag:0,
     frontShock:0,leftShock:0,rack:0,frontRate:0,leftRate:0,rackRate:0,
     pull:0,shoulder:0,heave:0,pitch:0,roll:0,vibration:0
   }
@@ -159,6 +160,7 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
       .0063*w.joint-.0012*w.shoulder+.0082*w.stud*(.44+.56*filter))
     // A pinched sidewall increases drag and loses grip before deflation.
     // Its flat spot returns once per wheel revolution, including in reverse.
+    stepCasing(s,w,i,dt,speed,load,move)
     const damage=s.tyreDamage?.[i]||0
     if(damage>0){
       // The casing is hurt at impact. A moderate puncture then leaks
@@ -199,9 +201,10 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
   ride.drag=drag
   ride.pull=pull
   s.curb=smooth(.23,1,edge)*smooth(1,15,speed)
-  const f=(fl.travel+fr.travel)*.5,r=(rl.travel+rr.travel)*.5
+  const lf=fl.travel-fl.fold,rf=fr.travel-fr.fold,lb=rl.travel-rl.fold,rb=rr.travel-rr.fold
+  const f=(lf+rf)*.5,r=(lb+rb)*.5
   ride.pitch=(f-r)/cfg.wb
-  ride.roll=(fr.travel+rr.travel-fl.travel-rl.travel)*.5/ride.track
+  ride.roll=(rf+rb-lf-lb)*.5/ride.track
   ride.heave=weightF*f+(1-weightF)*r
   const vibration=clamp((rough*1.18+ride.heave*.48)*smooth(2,27,speed),-.008,.008)
   ride.vibration=mix(ride.vibration,vibration,1-exp(-36*dt))

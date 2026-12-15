@@ -8,13 +8,14 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = {
     'src': ('.js', '.css'),
     'tests': ('.js',),
+    'server': ('.js', '.sql'),
     'art': ('.blend', '.py'),
     'tools': ('.py', '.mjs', '.ps1'),
     'brand': ('.html', '.svg'),
     'public': ('.bin', '.car', '.png', '.mp3', '.webp'),
 }
 SINGLE = ('README.md', 'FILMS.md', 'LICENSE', '.gitattributes', 'media/Strada.png',
-          'THREE-LICENSE.txt', 'package.json',
+          'THREE-LICENSE.txt', 'QR-LICENSE.txt', 'package.json',
           'package-lock.json', 'index.html', 'inspection.html', '.gitignore')
 
 

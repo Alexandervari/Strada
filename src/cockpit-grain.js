@@ -51,6 +51,7 @@ export function makeHide(){
   tex.generateMipmaps=true
   tex.minFilter=T.LinearMipmapLinearFilter
   tex.magFilter=T.LinearFilter
+  tex.anisotropy=2
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.needsUpdate=true
   return tex

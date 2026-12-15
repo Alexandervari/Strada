@@ -3,7 +3,8 @@
 // driving. GAL1 encodes the unrolled (lateral, station, height) vertices
 // of those Blender meshes in millimetre-scale fixed point.
 import * as T from 'three'
-import {asset,binary} from './asset.js'
+import {binary} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {tunnels,roadPoint,heading,grade,bank} from './route.js'
 import {common} from './light.js'
 import {tunnelLampColors} from './tunnels-light.js'
@@ -172,7 +173,7 @@ export function readTunnelSurvey(buffer,materials=[]){
   }
 }
 
-export async function loadTunnels(u){
+export async function loadTunnels(u,images){
   const [buffer,atlas]=await Promise.all([
     binary('./models/tunnels.bin').then(async response=>{
       if(!response.ok)throw Error('Tunnel survey unavailable')
@@ -181,7 +182,7 @@ export async function loadTunnels(u){
       const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
       return new Response(stream).arrayBuffer()
     }),
-    new T.TextureLoader().loadAsync(asset('./surface/tunnels.webp'))
+    materialImage('tunnels.webp',images)
   ])
   atlas.name='Gallerie • architectural finishes and enamel signs'
   atlas.anisotropy=4

@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto'
 import {Vector4} from 'three'
 import {Drive} from '../src/drive.js'
 import {makeInstruments,mechanicalReadings,auxiliarySweep} from '../src/cockpit-dials.js'
+import {instrumentGlyphs} from '../src/instrument-type.js'
 
 const {abs,PI}=Math
 const n=x=>Math.round(x*100)/100
@@ -42,7 +43,7 @@ function vectorSheet(){
       if(clip&&(X<clip[1]||Y<clip[2]||X>clip[1]+clip[3]||Y>clip[2]+clip[4]))return
       draw.push([tone(this.fillStyle),0,'t',X,Y,String(str),n(size*sx),n(size*sy),
         this.textAlign,n(limit*sx),this.font.includes('italic'),
-        Number(this.font.match(/(\d+)\s+[\d.]+px/)?.[1]??500)])
+        Number(this.font.match(/(\d+)\s+[\d.]+px/)?.[1]??500),this.lettering])
     },
     beginPath(){path=null},closePath(){if(path?.[0]==='p')path.push(path[1],path[2])},
     setLineDash(){},clip(){clip=path},
@@ -66,8 +67,10 @@ function vectorSheet(){
   return sheet
 }
 const base=new URL('../',import.meta.url)
-const digest=createHash('sha256').update(readFileSync(new URL('src/cockpit-dials.js',base))).digest('hex')
-const data={version:1,digest,cars:[],tiles:Array.from({length:51},()=>[])}
+const digest=createHash('sha256')
+  .update(readFileSync(new URL('src/cockpit-dials.js',base)))
+  .update(readFileSync(new URL('src/instrument-type.js',base))).digest('hex')
+const data={version:2,digest,glyphs:instrumentGlyphs(),cars:[],tiles:Array.from({length:53},()=>[])}
 const surface=globalThis.document
 try{
   globalThis.document={createElement(type){

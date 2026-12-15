@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {showTear} from './torn-tread.js'
 import {prepareSkin,updateSkin,clearSkin} from './crash-skin.js'
 import {alignHub} from './wishbone.js'
 import {LampDamage,lampFragment,lampProbes} from './dent-lamps.js'
@@ -49,10 +50,17 @@ const damageFragment=/*glsl*/`
     c=mix(c,vec3(.053,.046,.039)+.049*patchiness.a,dry*(1.-.8*glass));
     float edge=smoothstep(.11,.77,wear*1.27+.536*(mark.a-.437));
     float score=clamp(1.16-.74*crush,.44,1.);
-    float scar=mark.r*edge*entered*score;
-    float steel=mark.g*edge*entered*score;
+    // A scrape skips at the folds. Anchor the broken edges in the rest
+    // panel so another impact cannot scroll the grain around the dent.
+    vec2 uvFlake=vec2(vLocal.z+.73*vLocal.x,vLocal.y-.34*vLocal.x+.16*vLocal.z);
+    vec3 surfaceGrain=texture2D(fields,uvFlake*1.737).grb;
+    float graze=smoothstep(.193,.747,.53*surfaceGrain.y+.47*surfaceGrain.x+.128*patchiness.r);
+    float scar=mark.r*edge*entered*score*(.38+.62*graze);
+    float steel=mark.g*edge*entered*score*(.17+.83*graze);
     float facing=abs(dot(safeNorm(vNormal),safeNorm(cameraPosition-vWorld)));
+    float light=smoothstep(.053,.44,dot(c,vec3(.299,.587,.114)));
     vec3 vein=(vec3(.446,.461,.474)+vec3(.352,.363,.348)*mark.a)*(.64+.36*facing);
+    vein*=.44+.4*light+.21*surfaceGrain.z;
     vec3 paint=mix(c,vec3(.022,.018,.02),scar*.93);
     paint=mix(paint,vein,steel*(.563+.312*wear));
     float chip=smoothstep(.771,1.02,patchiness.b+.171*crush+.19*(mark.a-.5))*entered;
@@ -64,7 +72,7 @@ const damageFragment=/*glsl*/`
     // Only the measured strain peaks split the coating. Lacquer lifts
     // along the fold, showing a narrow glint at a torn edge, darker
     // primer around it and occasional fresh metal in the exposed patch.
-    float peel=.601*mark.a+.292*patchiness.g+.143*mark.r+.329*kink;
+    float peel=.361*mark.a+.171*surfaceGrain.r+.069*surfaceGrain.g+.292*patchiness.g+.143*mark.r+.319*kink;
     float lifted=smoothstep(.642,.829,peel)*kink;
     float cut=(1.-smoothstep(.016,.069,abs(peel-.741)))*kink;
     float raw=smoothstep(.821,.961,peel+.124*patchiness.r);
@@ -541,25 +549,35 @@ export class PanelDamage {
     if(!car?.updateFlex||!state.tyreDamage)return
     if(!this.deflated&&!state.tyreDamage.some(x=>x>.435))return
     if(!this.hubs)this.captureHubs()
-    this.tyreRide=state.ride
+    this.tyreRide=state.visualRide??state.ride
     // Rebuild load-dependent values before applying the extra deflection.
     // Photo/paused updates and repair must never accumulate uniform drift.
-    car.updateFlex(state.ride)
-    const {tyreGround,tyrePatch,tyreSpindle,tyreProfile}=car.material.uniforms
+    car.updateFlex(this.tyreRide)
+    const {tyreGround,tyrePatch,tyreSpindle,tyreProfile,tyreFold,tyreSplit}=car.material.uniforms
     const limit=[.018,.015,.022][car.data.id]??.016
     this.deflated=false
     let moved=false
     for(let i=0;i<4;i++){
       const damage=state.tyreDamage[i]||0
-      const pressure=state.ride?.wheels?.[i]?.pressure
+      const pressure=this.tyreRide?.wheels?.[i]?.pressure
       // The casing is hurt before all the air has escaped. Use the same
       // progressive leak as the tyre solver. A sidewall rupture can arrive
       // one tick before the next pressure sample on the ride.
       const flat=Number.isFinite(pressure)?
         Math.max(1-pressure,T.MathUtils.smoothstep(damage,.773,.975)):
         T.MathUtils.smoothstep(damage,.435,.966)
-      const drop=damage>.435?limit*T.MathUtils.clamp(flat,0,1):0
+      const casing=this.tyreRide?.wheels?.[i]
+      const remoteFlat=state.remote&&state.tyres&(1<<i)
+      const fold=tyreFold?(casing?.burst?casing.fold:remoteFlat?(car.data.id===2?.036:.027):0):0
+      const pressureDrop=damage>.435?limit*T.MathUtils.clamp(flat,0,1):0
+      const drop=pressureDrop+fold
       const hub=this.hubs[(i+2)%4]
+      if(fold){
+        tyreFold.value[i]=fold
+        const angle=(i%2?1:-1)*(casing?.burstAngle??i*1.57)
+        tyreSplit.value[i]=angle
+        showTear(car,hub.wheel,angle)
+      }
       if(drop!==(hub.drop||0)){
         hub.drop=drop
         const {wheel}=hub,{userData}=wheel
@@ -571,8 +589,8 @@ export class PanelDamage {
       }
       if(!drop)continue
       this.deflated=true
-      tyrePatch.value[i]+=drop*(i<2?tyreProfile.value[2]:1)
-      tyreGround.value[i]-=drop
+      tyrePatch.value[i]+=pressureDrop*(i<2?tyreProfile.value[2]:1)
+      tyreGround.value[i]-=pressureDrop
       tyreSpindle.value[i]-=drop
     }
     if(moved)car.updateCalipers?.()

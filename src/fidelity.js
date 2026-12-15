@@ -30,6 +30,13 @@ export function pixelBudget(index,adaptive,parked,dynamic=index===0){
   return {view,scale,mirrorScale,driving}
 }
 
+// Limit the offscreen buffers on high-DPI handsets, independently of photo export.
+export function renderPixelCap(view,handheld){
+  if(handheld&&view===profiles[0])return 1280000
+  if(handheld&&view===profiles[1])return 960000
+  return view.pixels
+}
+
 // Preserve automatic scaling when a dense display is already pixel-capped.
 // Fixed oversampling stops at the GPU budget even on a large monitor.
 export function screenScale(width,height,dpr,scale,maxPixels){

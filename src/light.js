@@ -1,16 +1,15 @@
 import * as T from 'three'
 import {lampField} from './lamp-field.js'
 import {climate} from './climate.js'
-import {asset} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {tunnelLampColors} from './tunnels-light.js'
 import {mix,smooth,tunnels,ranges,tunnelShade} from './route.js'
 
 export const surfaceFiles=['weather','chip','fields','beads','bark','schist','slate','groves','treeline.webp','luce.webp','tramonto.webp','aretes.webp']
-export async function fetchMaps(names,onLoad){
-  const loader=new T.TextureLoader()
+export async function fetchMaps(names,onLoad,images){
   const items=await Promise.all(names.map(async n=>{
     const f=n.includes('.')?n:n+'.png'
-    const t=await loader.loadAsync(asset('./surface/'+f))
+    const t=await materialImage(f,images)
     const key=f.split('.')[0]
     t.name=key
     t.wrapS=t.wrapT=T.RepeatWrapping

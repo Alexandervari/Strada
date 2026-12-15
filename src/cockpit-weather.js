@@ -97,10 +97,9 @@ export const weatherPane=/*glsl*/`
       vec3 clean=vec3(.149,.202,.222)+keyLight*sunShaft(-V)*(1.-under)*.172;
       return vec4(clean,.012);
     }
-    float rim=1.-smoothstep(.002,.026,edge);
-    float border=1.-smoothstep(.004,.006,edge);
-    float flecks=1.-smoothstep(.136,.365,length(fract(st*vec2(346.,251.))-.5));
-    border=max(border,flecks*rim);
+    // A continuous tinted transition to the black ceramic surround.
+    float rim=1.-smoothstep(.004,.024,edge);
+    float border=max(1.-smoothstep(.003,.007,edge),.454*rim);
     vec2 xy=vec2((st.x-.5)*1.63,st.y*.974);
     vec2 uv=door?localPos.zy:xy;
     vec4 droplets=texture2D(beads,uv*1.374);
@@ -137,10 +136,13 @@ export const weatherPane=/*glsl*/`
       vec2 chipUV=vec2(panel+(door?.2:.6)*st.x,st.y);
       vec3 chip=texture2D(fissures,chipUV).rgb;
       float feature=max(chip.r,chip.g);
-      vec3 highlight=mix(mist,vec3(1.),.43)*(1.-under*.624);
-      vec3 edgeTone=mix(vec3(.07,.091,.116),highlight,smoothstep(-.117,.117,chip.r-chip.g));
-      rgb=mix(rgb,edgeTone,smoothstep(.0,.319,feature));
-      a+=feature*cracks*.87+chip.b*.267;
+      // Opposite edges of a fissure transmit different parts of the sky.
+      // Keep the dark bevel legible through glare and fade it under cover.
+      vec3 highlight=mix(mist,vec3(.975,.992,1.),.54)*(1.-under*.59);
+      vec3 edgeTone=mix(vec3(.037,.062,.088),highlight,smoothstep(-.128,.104,chip.r-chip.g));
+      float splinter=smoothstep(.012,.467,feature);
+      rgb=mix(rgb,edgeTone,splinter);
+      a+=splinter*(.43+.44*feature)+chip.b*.306;
     }
     rgb=mix(rgb,vec3(.023,.026,.031),border);
     a=mix(a,.983,border);
@@ -173,11 +175,12 @@ function fracture(ctx,x,y,strength,side,seed,door){
     return pts
   }
   const main=[]
+  const deep=door?0:clamp((strength-.29)*1.61,0,1)
   const spokes=Math.round(3+strength*9)
   for(let i=0;i<spokes;i++){
     const a=angle0-1.42+((i+rand()*.54)/spokes)*2.87
-    const length=(door?154:328)*strength*(.318+rand()*.91)
-    main.push(filament([x,y],a,length,.708+rand()*.816,0))
+    const length=(door?154:354+239*deep)*strength*(.318+rand()*.88)
+    main.push(filament([x,y],a,length,.709+rand()*.759,0))
   }
   for(let i=1;i<main.length;i++){
     const a=main[i-1],b=main[i]
@@ -187,6 +190,21 @@ function fracture(ctx,x,y,strength,side,seed,door){
       const start=a[index],end=b[index]
       const middle=[(start[0]+end[0])*.5+(rand()-.5)*6,(start[1]+end[1])*.5+(rand()-.5)*9]
       lines.push({pts:[start,middle,end],weight:.414+rand()*.516})
+    }
+  }
+  // The pane is almost twice as wide as it is high. A second glass ply
+  // sends a few longer cracks diagonally inboard from the same scuttle
+  // anchor. They reach above the dashboard after a hard corner impact.
+  if(deep>0){
+    for(let i=0;i<3;i++){
+      const elevation=(.47+i*.395)+(rand()-.5)*.24
+      const angle=side<0?-elevation:elevation-Math.PI
+      const trace=filament([x,y],angle,deep*(658+rand()*173),1.21+rand()*.53,0)
+      for(let j=2;j<trace.length-1;j++){
+        if(rand()>.13)continue
+        filament(trace[j],angle+(rand()<.5?1:-1)*(.32+rand()*.57),
+          deep*(36+rand()*109)*(1-j/trace.length),.71+rand()*.4,1)
+      }
     }
   }
   ctx.save()

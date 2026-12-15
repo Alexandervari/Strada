@@ -17,6 +17,7 @@ import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
 import {HUD} from './hud.js'
 import {Menu} from './menu.js'
+import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
 
 const params=new URLSearchParams(location.search)
@@ -27,13 +28,14 @@ const saveKey='strada-passo-sera-1'
 function settings(){
   const p={
     sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
   if(staging)return p
   let data
   try{data=JSON.parse(localStorage.getItem(saveKey))}catch{}
   if(!data)return p
-  const caps={layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
+  const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
   for(const key in p){
     const value=data[key]
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
@@ -69,6 +71,7 @@ export class Strada {
     }
     this.input=new Input(this)
     this.menu=new Menu(this)
+    this.duo=new Duo(this,staging)
     this.hideHud=false
     this.record=false
     this.fps=0
@@ -84,7 +87,7 @@ export class Strada {
     const report=loaderProgress(loader,document.getElementById('loadMessage'),!!window.__stradaFiles)
     report(0,'Opening the route')
     const game=this.game=new Renderer(canvas,v=>report(.54*v,v<.49?'Loading the landscape':'Preparing the road'))
-    await Promise.all([game.prepare(),this.trial.prepare(this.prefs.best,staging)])
+    await Promise.all([game.prepare(this.prefs.quality,()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.prefs.best,staging)])
     this.hud.chart.attach(game)
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)
@@ -108,6 +111,7 @@ export class Strada {
       setTimeout(()=>loader.hidden=true,470)
     }
     this.ready=true
+    this.duo.ready()
     if(staging||import.meta.env.DEV||params.has('diagnostics')){
       Object.assign(window,{game,state:this.state,app:this,ready:true})
       if(staging)this.installStudio()
@@ -175,6 +179,8 @@ export class Strada {
     this.sectors.result=null
     this.record=false
     this.game.crashes.reset()
+    this.hud.peer('')
+    this.hud.expire(Infinity)
     this.game.trails.reset()
     this.game.leaves.reset()
     this.game.cockpit.repair?.()
@@ -208,6 +214,7 @@ export class Strada {
     const g=this.game,q=this.prefs.quality
     const rate=frameRates[this.prefs.frameLimit]||60
     if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate){
+      g.images?.select(q)
       this.plan=resolutionPlan(profiles[q],g.canvas.clientWidth,g.canvas.clientHeight,devicePixelRatio,rate)
       Object.assign(this.plan,{profile:q,rate})
       this.autoScale=this.plan.initial
@@ -221,13 +228,14 @@ export class Strada {
   }
   applyPrefs(){
     const p=this.prefs,g=this.game,s=this.state
-    const style=['journey','afternoon','sunset'][p.sky]
-    if(g.rig.style!==style||g.rig.weather!==p.weather)g.force=true
-    s.weather=g.rig.weather=p.weather
-    climate(s,p.weather,s.d)
+    const light=s.pair&&this.duo.setup||p
+    const style=['journey','afternoon','sunset'][light.sky]
+    if(g.rig.style!==style||g.rig.weather!==light.weather)g.force=true
+    s.weather=g.rig.weather=light.weather
+    climate(s,light.weather,s.d)
     g.rig.style=style
     g.camIndex=p.camera;g.motion=p.motion
-    if(!p.cinematic||this.reducedMotion.matches)s.incident=null
+    if(s.pair||!p.cinematic||this.reducedMotion.matches)s.incident=null
     g.cockpit.imperial=!!p.imperial
     g.cockpit.hands=p.hands
     this.quality()
@@ -235,7 +243,7 @@ export class Strada {
     s.manual=p.gearbox===1
     if(!s.manual)s.request=0
     if(!s.competing)s.difficulty=p.difficulty
-    s.trafficEnabled=p.traffic&&!s.racing&&!s.competing
+    s.trafficEnabled=p.traffic&&!s.racing&&!s.competing&&!s.pair
     s.updateTraffic(0)
     this.trial.show(s,p.rival)
     this.audio.apply()
@@ -328,8 +336,10 @@ export class Strada {
   event(type,data){
     const {state:s,hud,game:g}=this
     this.audio.cue(type,data)
+    if(type==='blowout')this.input.feedback.blowout()
     if(type==='impact'){
-      if(data.critical)s.incident=captureImpact(s,data,this.prefs.cinematic&&!this.reducedMotion.matches)
+      hud.expire(Infinity)
+      if(data.critical)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
       this.input.feedback.impact(data)
       g.crashes.impact(data)
       g.cockpit.impact?.(data)
@@ -348,6 +358,7 @@ export class Strada {
     if(type==='pilot')this.audio.cue(data?'confirm':'back')
     if(type==='split')hud.toast(this.sectors.notice(s,this.trial,this.prefs.rival),3)
     if(type==='finish'){
+      if(s.pair){this.menu.show('duoFinish');return}
       if(s.racing&&s.valid&&(!this.prefs.best||s.timing<this.prefs.best)){
         this.record=true;this.prefs.best=s.timing;this.save()
       }
@@ -389,10 +400,11 @@ export class Strada {
     const seconds=this.last?(now-this.last)*.001:0
     this.last=now
     const input=this.input.read()
+    if(s.pair)this.duo.tickGate()
     if(g.look.update(input,seconds,!!this.menu.page,this.reducedMotion.matches))this.invalidate()
-    const parked=!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
+    const parked=!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
       !input.brake&&!input.hand&&!input.throttle&&!input.turn
-    const still=!!this.menu.page||parked
+    const still=!!this.menu.page||parked||this.duo.locked
     if(this.still!==still){
       this.still=still
       this.dirty=true
@@ -414,13 +426,16 @@ export class Strada {
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
-      const active=s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
+      const active=!!s.pair||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
       if(!active&&!this.dirty&&now-this.lastDraw<65)return
       if(!this.pacer.present(now,frameRates[this.prefs.frameLimit],this.dirty||s.finished))return
       if(active)this.measure(now,(now-this.lastDraw)*.001)
       else{this.fps=0;this.resetStats()}
       this.audio.update(s)
-      if(!this.hud.root.hidden)this.hud.update(s,now,this.fps)
+      if(!this.hud.root.hidden){
+        if(s.pair&&now>=this.hud.nextMap)this.hud.peer(this.duo.status())
+        this.hud.update(s,now,this.fps)
+      }
     }else{
       if(!this.menu.page&&this.dirty){
         this.audio.update(s)

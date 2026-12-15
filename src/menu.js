@@ -1,3 +1,4 @@
+import {groups,preferenceRows,touchLabels,adjustVolume,lockReason} from './settings.js'
 import {qualityNames} from './fidelity.js'
 import {difficultyNames} from './race.js'
 import {raceTable,raceResult} from './classification.js'
@@ -17,6 +18,7 @@ const adjust=(id,label,right,pic)=>row(id,label,pic,icon('left',14)+right+icon('
 const hints=(...list)=>'<div class="hints">'+list.map(([id,label,key])=>'<button data-action="'+id+'"><kbd>'+key+'</kbd>'+label+'</button>').join('')+'</div>'
 const stats=list=>'<div class="dataRows">'+list.map(([label,val])=>'<div><span>'+label+'</span><b>'+val+'</b></div>').join('')+'</div>'
 const labels={
+  ...touchLabels,
   layout:['Full','Minimal'],difficulty:difficultyNames,
   quality:qualityNames,frameLimit:['60 FPS','30 FPS','Display'],
   sky:['Journey','Afternoon','Sunset'],weather:weatherNames,
@@ -75,14 +77,28 @@ export class Menu {
   constructor(app){
     this.app=app
     this.root=$('overlay')
-    this.index=0;this.page='';this.history=[]
+    this.index=0;this.page='';this.history=[];this.group=0
+    this.root.addEventListener('input',e=>adjustVolume(this,e.target,false))
+    this.root.addEventListener('change',e=>adjustVolume(this,e.target,true))
+    this.root.addEventListener('keydown',e=>{
+      // The global bindings ignore inputs so arrow keys operate the slider.
+      if(e.target.type==='range'&&e.key==='Escape'){
+        e.preventDefault()
+        e.stopPropagation()
+        this.act('back')
+      }
+    })
+    this.root.addEventListener('focusin',e=>{
+      const row=e.target.closest('.row')
+      if(row&&this.items?.includes(row))this.highlight(this.items.indexOf(row),false)
+    })
     this.root.addEventListener('pointerover',e=>{
       const b=e.target.closest('.row')
       if(b&&e.pointerType!=='touch'&&this.items.includes(b))this.highlight(this.items.indexOf(b),false,false)
     })
     this.root.addEventListener('click',e=>{
       const button=e.target.closest('button[data-action]')
-      if(button&&!button.disabled){
+      if(button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'){
         const {action}=button.dataset
         const end=button.querySelector('.end')
         const less=end?.firstElementChild?.contains(e.target)
@@ -144,6 +160,8 @@ export class Menu {
   }
   back(){
     if(!this.page)return
+    if(this.page==='lobby')this.app.duo.closeWaiting()
+    if(this.page==='duoFinish'){this.app.duo.disconnect();return}
     if(this.history.length){
       const [p,i]=this.history.pop()
       this.show(p,i)
@@ -163,7 +181,7 @@ export class Menu {
   build(){
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const car=lineup[s.carId]
     const mark=this.app.journey.option(s)
@@ -176,31 +194,50 @@ export class Menu {
       const challenge=s.competing?row('standings','Standings','chequers',s.race.place+' / '+s.race.total)+row('endRace','Leave race','road'):
         (s.racing?'':row('race','Road race','chequers'))+row('trial',s.racing?'Leave time trial':'Time trial','timer')
       body='<nav>'+row('resume','Resume','resume')+(event&&s.started?'':row('garage','Change car','car'))+
-        bookmark+row('route','Route map','pin')+challenge+times+
+        (!event&&this.app.duo.online?row('lobby','Private drive','duo'):'')+bookmark+row('route','Route map','pin')+challenge+times+
         row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+row('restart','Restart','restart')+'</nav>'
+      if(s.pair){
+        const t=s.pair.peer
+        body='<nav>'+row('resume','Resume','resume')+
+          (t.active?row('duo-regroup','Regroup','duo'): '')+
+          row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+
+          row('exitPair','End private drive','close')+'</nav>'
+      }
       footer=hints(['select','Select','Enter'],['resume','Resume','Esc'])
       if(matchMedia('(pointer:coarse)').matches){
         const shortcuts=[['repairDrive','Repair','R']]
         if(!event)shortcuts.unshift(['pilotDrive',s.autopilot?'Stop cruise':'Cruise','V'])
-        footer=hints(...shortcuts,['resume','Resume','Esc'])
+        footer=hints(...shortcuts)
       }
+    }
+    if(this.page==='lobby'){
+      body=this.app.duo.markup(adjust)
+      footer=this.app.duo.waiting?(!this.app.duo.busy?'':hints(['back','Cancel','Esc'])):hints(['back','Back','Esc'])
+    }
+    if(this.page==='duoFinish'||this.page==='exitPair'){
+      const done=this.page==='duoFinish'
+      body='<div class="stack"><p class="driveNote">'+(done?'You reached the lighthouse. Stay connected while the other car finishes, or end the drive for both cars.':'Both drivers will return to solo mode.')+'</p>'+
+        (done?'':row('resume','Keep driving','resume'))+row('duo-leave','End for both','close')+'</div>'
+      footer=done?'':backHint
     }
     if(this.page==='controls'){
       const keys=[['Accelerate',['W','↑']],['Brake / Reverse',['S','↓']],['Steer',['A','D','←','→']],['Handbrake',['Space']],['Paddles down / up',['Z','X']],['Recover & repair',['R']],['Camera',['C']],['Look left / right',['Q','E']],['Look back',['B']],['Cruise',['V']],['Photo mode',['P']],['Toggle HUD',['H']],['Sound / Next song',['M','N']],['Fullscreen',['F']],['Pause',['Esc']]]
       body='<div class="stack">'+stats(keys.map(([name,keys])=>[name,keys.map(v=>'<kbd>'+v+'</kbd>').join('')]))+'<div class="detail">Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. LB and RB shift in Paddles mode. A for the handbrake, Y for camera, X for recovery and Menu to pause. In Photo mode, press C to cycle through three exterior views and four cabin views. Use F and G or LB and RB for aperture and focus.</div></div>'
+      if(matchMedia('(pointer:coarse)').matches){
+        const sliding=p.steering===0
+        body='<div class="stack touchGuide">'+
+          [['steer','Steer',sliding?'Slide the wheel left or right. Release to centre it.':'Hold either direction. Slide between the two buttons to turn.'],
+          ['brake','Pedals','Press the tall pedal for power or the wide one to brake. Hold the brake at a stop to reverse. Slide down to ease off.'],
+          ['rear','Cameras','Tap the viewfinder to switch views. Hold the mirror to look behind you.'],
+          ['tune','Customise','Open Settings and select Touch to move the pedals or change steering and control size.'],
+          ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,title,desc])=>
+            '<div>'+icon(pic)+'<div><b>'+title+'</b><p>'+desc+'</p></div></div>').join('')+'</div>'
+      }
       footer=hints(['back','Back','Esc'])
     }
     if(this.page==='settings'){
-      const rows=[
-        ['quality','Graphics',labels.quality[p.quality]],['dynamic','Resolution',p.dynamic?'Adaptive':'Fixed'],['frameLimit','Frame limit',labels.frameLimit[p.frameLimit]],['sky','Lighting',labels.sky[p.sky]],['weather','Weather',labels.weather[p.weather]],['camera','Camera',labels.camera[p.camera]],['assist','Steering',labels.assist[p.assist]],
-        ['gearbox','Transmission',labels.gearbox[p.gearbox]],['layout','Instruments',labels.layout[p.layout]],
-        ['rival','Trial rival',s.competing?'Off in race':labels.rival[p.rival]],['hands','Driver gloves',p.hands?'On':'Off'],['traffic','Traffic',s.competing?'Off in race':s.racing?'Off in trial':p.traffic?'On':'Off'],['motion','Motion blur',p.motion?'On':'Off'],
-        ['cinematic','Crash camera',this.app.reducedMotion.matches?'Reduced motion':s.competing?'Off in race':s.racing?'Off in trial':p.cinematic?'Slow motion':'Off'],
-        ['vibration','Controller vibration',p.vibration?'On':'Off'],
-        ['imperial','Speed units',p.imperial?'mph':'km/h'],['sfx','Engine & effects',Math.round(100*p.sfx)+'%'],['music','Music',Math.round(100*p.music)+'%'],['track','Track',tracks[p.track]],['fps','Show FPS',p.fps?'On':'Off'],['fullscreen','Fullscreen',document.fullscreenElement?'On':'Off']
-      ]
-      body='<nav>'+rows.map(v=>adjust('set-'+v[0],v[1],v[2])).join('')+'</nav>'
-      footer=hints(['decrease','Less','←'],['increase','More','→'],['back','Back','Esc'])
+      body=preferenceRows(this.app,labels,this.group)
+      footer=hints(['nextTab','Category','Q / E'],['decrease','Less','←'],['increase','More','→'],['back','Back','Esc'])
     }
     if(this.page==='garage'){
       const paint=p.paints[s.carId]
@@ -296,14 +333,9 @@ export class Menu {
       const meta=car.name+'<i></i><span class="dim">'+km(s.d/1000)+'</span>'
       this.root.innerHTML='<div class="panel">'+brand+'<h1>'+labelsMap[this.page]+'</h1>'+body+'</div><div class="breadcrumb">'+meta+'</div>'+footer
     }
+    if(this.page==='lobby')this.app.duo.bind()
     if(this.page==='route')drawRoute(s,p.imperial,mark)
     this.items=Array.from(this.root.querySelectorAll('.row'))
-    if(this.page==='settings'){
-      for(const b of this.items){
-        const id=b.dataset.action
-        if(event&&['set-traffic','set-cinematic'].includes(id)||this.app.reducedMotion.matches&&id==='set-cinematic'||s.competing&&id==='set-rival')b.setAttribute('aria-disabled','true')
-      }
-    }
     // Keep headings visible on short screens when opening a page. Otherwise
     // scrolling the first action into view skips the brief above a race grid.
     this.highlight(this.index,false,this.index!==0)
@@ -315,6 +347,11 @@ export class Menu {
     if(i!==this.index&&notify)this.app.audio.cue('tap')
     this.index=i
     this.items.forEach((b,k)=>b.classList.toggle('selected',k===i))
+    if(this.page==='settings'){
+      const [, ,help]=groups[this.group][1][i]
+      const text=this.root.querySelector('.optionHelp')
+      if(text)text.textContent=help
+    }
     if(scroll&&this.page!=='splits')this.items[i].scrollIntoView({block:'nearest'})
   }
   move(step){
@@ -330,6 +367,10 @@ export class Menu {
     }else this.highlight(this.index+step)
   }
   key(code){
+    if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
+      this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
+      return
+    }
     if(code==='Escape'||code==='KeyP'&&this.page==='photo'){this.act('back');return}
     if(this.page==='photo'&&(code==='KeyF'||code==='KeyG')){
       this.act(code==='KeyF'?'aperture':'focus');return
@@ -348,6 +389,21 @@ export class Menu {
     const app=this.app,p=app.prefs,s=app.state
     const event=s.racing||s.competing
     if(this.busy||this.page==='photo'&&app.saving&&name!=='back'&&name!=='resume')return
+    if(this.page==='settings'&&name==='nextTab')name='tab-'+((this.group+1)%groups.length)
+    if(this.page==='settings'&&name.startsWith('tab-')){
+      const index=Number(name.slice(4))
+      if(groups[index]){
+        this.group=index;this.index=0;this.build();app.audio.cue('tap')
+      }
+      return
+    }
+    if(name.startsWith('duo-')){
+      app.audio.cue('tap')
+      await app.duo.act(name.slice(4),step)
+      return
+    }
+    if(name==='lobby'&&(event||s.pair||!app.duo.online))return
+    if(s.pair&&['set-traffic','set-sky','set-weather','set-cinematic','set-rival','garage','route','race','trial','restart','restartNow'].includes(name))return
     if(name==='select'){
       if(this.items[this.index])this.act(this.items[this.index].dataset.action,step)
       return
@@ -358,7 +414,8 @@ export class Menu {
         this.act('paint-'+((p.paints[s.carId]+colours.length+(right?1:-1))%colours.length))
       }else if(this.page==='photo'){
         this.orbit.azimuth+=right?.139:-.139;limitView(this.orbit);app.invalidate()
-      }else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
+      }else if(this.page==='lobby'&&['duo-car','duo-sector'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
+      else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
       else if(this.page==='trial')this.act('set-rival',right?1:-1)
       else if(this.page==='race')this.act('set-difficulty',right?1:-1)
       return
@@ -394,6 +451,7 @@ export class Menu {
     }
     if(name.startsWith('set-')){
       const key=name.slice(4)
+      if(lockReason(app,key))return
       if(event&&(key==='traffic'||key==='cinematic'||key==='difficulty')||s.competing&&key==='rival')return
       if(key==='fullscreen'){await app.fullscreen()}
       else if(key==='sfx'||key==='music'){

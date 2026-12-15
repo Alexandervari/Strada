@@ -2,7 +2,8 @@
 // Each street block has one draw per pass. Merge the models on demand so the
 // rest of the 24 km drive never pays for a full town's detailed geometry.
 import * as T from 'three'
-import {asset,binary} from './asset.js'
+import {binary} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {towns,heading,curve,grade,bank,roadPoint,random,clamp} from './route.js'
 import {common} from './light.js'
 
@@ -573,12 +574,12 @@ function roadside(start,end,id){
   return blocks
 }
 
-export async function loadVillages(u,renderer){
+export async function loadVillages(u,renderer,images){
   const [buffer,atlas]=await Promise.all([
     binary('./models/villages.bin').then(r=>{
       if(!r.ok)throw new Error('Village models unavailable')
       return r.arrayBuffer()
-    }),new T.TextureLoader().loadAsync(asset('./surface/villages.webp'))
+    }),materialImage('villages.webp',images)
   ])
   const {kit,ao}=await unpack(buffer)
   const blocks=towns.flatMap(([a,b],i)=>roadside(a,b,i))

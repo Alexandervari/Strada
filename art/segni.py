@@ -5,8 +5,8 @@ meshes for use by the browser's synchronous road worker. No camera or render.
 """
 from pathlib import Path
 import bpy, json, math
-from math import sin, cos, pi, tau, radians
-from mathutils import Vector
+from math import sin, cos, pi, tau, sqrt
+from mathutils import Vector, Euler
 ROOT=Path(__file__).resolve().parents[1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
@@ -44,7 +44,7 @@ def create(name,vs,faces,indices,soft=()):
 def box(name,x,y,z,w,d,h,kind):
     vs=[(x+i*w/2,y+j*d/2,z+k*h/2) for k in (-1,1) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
     return create(name,vs,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],kind)
-def cylinder(name,x,y,z,r,h,kind,n=10,head=False):
+def cylinder(name,x,y,z,r,h,kind,n=10,head=False,ends=(True,True)):
     vs=[]
     for j in [-1,1]:
         for i in range(n):
@@ -52,7 +52,8 @@ def cylinder(name,x,y,z,r,h,kind,n=10,head=False):
             a=r*cos(angle);b=r*sin(angle)
             vs.append((x+a,y+j*h/2,z-b) if head else (x+a,y+b,z+j*h/2))
     fs=[(i,(i+1)%n,n+(i+1)%n,i+n) for i in range(n)]
-    fs.extend([tuple(reversed(range(n))),tuple(range(n,n*2))])
+    if ends[0]:fs.append(tuple(reversed(range(n))))
+    if ends[1]:fs.append(tuple(range(n,n*2)))
     return create(name,vs,fs,kind,range(n) if n>=8 else ())
 def rounded(poly,r,n=4):
     # Poly is CCW in the XZ plane. Offset neighbouring edges to find each
@@ -69,47 +70,67 @@ def rounded(poly,r,n=4):
             t=start+diff*j/n
             out.append((ctr.x+r*cos(t),ctr.y+r*sin(t)))
     return out
-def outline(shape,w,h,offset):
+def outline(shape,w,h,r,offset):
     x=w/2-offset
     y=h/2-offset
     if shape=='round':
-        return [(x*cos(tau*i/40),y*sin(tau*i/40)) for i in range(40)]
+        return [(x*cos(tau*i/48),y*sin(tau*i/48)) for i in range(48)]
     if shape=='triangle':
-        return rounded([(-x,-y),(x,-y),(0,y)],.051-offset*.56,6)
-    return rounded([(-x,-y),(x,-y),(x,y),(-x,y)],.037-offset*.59,3)
-def panel(shape,w,h):
-    front=outline(shape,w,h,.006)
-    sheet=create('Foil / sealed face',[(x,0,z) for x,z in front],[tuple(range(len(front)))],0)
+        # A true inward parallel is essential at the two bottom corners.
+        x=w/2-sqrt(3)*offset
+        return rounded([(-x,-y),(x,-y),(0,h/2-2*offset)],r-offset,6)
+    return rounded([(-x,-y),(x,-y),(x,y),(-x,y)],r-offset,3)
+def skin(name,edge,depth,kind,back=False):
+    # A centre fan keeps triangles well conditioned in world space even
+    # 24 km from the start. Give each side its own, perfectly flat normal.
+    n=len(edge)
+    faces=[(n,i,(i+1)%n) for i in range(n)]
+    if back:faces=[f[::-1] for f in faces]
+    return create(name,[(x,depth,z) for x,z in edge]+[(0,depth,0)],faces,kind)
+def panel(shape,w,h,r):
+    front=outline(shape,w,h,r,.004)
+    sheet=skin('Foil / sealed face',front,0,0)
     uv=sheet.data.uv_layers.new(name='Screenprint')
     for loop in sheet.data.loops:
         x,_,z=sheet.data.vertices[loop.vertex_index].co
         uv.data[loop.index].uv=(x/w+.5,z/h+.5)
     vs=[];fs=[];mi=[]
     n=len(front)
-    for ring,(offset,depth,m) in enumerate([(.006,0,0),(.002,.0008,2),(0,.0031,2),(0,.018,1),(.004,.022,2),(.012,.022,1),(.015,.018,3),(.015,.006,3)]):
-        vs.extend((x,depth,z) for x,z in outline(shape,w,h,offset))
+    for ring,(offset,depth,m) in enumerate([(.004,0,0),(0,.003,2),(0,.018,2),(.003,.021,2),(.014,.021,1),(.018,.008,4)]):
+        edge=outline(shape,w,h,r,offset)
+        vs.extend((x,depth,z) for x,z in edge)
         if ring:
             for i in range(n):
                 j=(i+1)%n
                 k=(ring-1)*n
                 fs.append((k+i,k+n+i,k+n+j,k+j))
                 mi.append(m)
-    fs.append(tuple(reversed(range(7*n,8*n))));mi.append(3)
-    create('Alloy / pressed hem and backpan',vs,fs,mi)
-def mount(w,z,xs):
+    create('Alloy / rolled perimeter',vs,fs,mi)
+    skin('Alloy / backpan',edge,.008,3,True)
+def mount(width,z,xs):
+    # A folded rail is bonded to the unpierced back. Only the two pins
+    # pass through the removable saddle, leaving the printed foil intact.
     for x in xs:
-        box('Clamp / saddle',x,.029,z,min(w*.48,.744),.039,.042,1)
-        box('Clamp / channel',x,.056,z,.12,.021,.061,4)
-        box('Clamp / band',x,.141,z,.117,.013,.043,5)
+        section=[(.007,-.021),(.013,-.028),(.034,-.028),(.041,-.021),
+                 (.041,.021),(.034,.028),(.013,.028),(.007,.021)]
+        vs=[(x+s*width*.5,d,z+dz) for s in (-1,1) for d,dz in section]
+        fs=[(i,(i+1)%8,(i+1)%8+8,i+8) for i in range(8)]
+        fs.extend([tuple(reversed(range(8))),tuple(range(8,16))])
+        create('Clamp / folded rail',vs,fs,[1]*8+[4,4])
+        box('Clamp / saddle',x,.054,z,.131,.028,.057,4)
+        box('Clamp / tie plate',x,.139,z,.126,.014,.043,5)
         for side in (-1,1):
-            cylinder('Clamp / threaded pin',x+.047*side,.107,z,.008,.113,2,6,True)
-def export(name,w,h):
-    # Groups are packetized by material and normal. Store tenths of a mm,
+            u=x+.048*side
+            cylinder('Clamp / shank',u,.106,z,.006,.087,4,4,True,(False,False))
+            cylinder('Clamp / hex nut',u,.151,z,.01,.011,2,6,True,(False,True))
+def export(name,w,h,r=0):
+    # Separate the distant silhouette from the fittings. Store tenths of a mm,
     # including exact control for the two cut ends of the telescoping posts.
-    xyz=[];idx=[];keys={}
+    xyz=[];idx=[];detail=[];keys={}
     for o in collection.objects:
         me=o.data
         me.calc_loop_triangles()
+        target=idx if o.name.startswith(('Foil /','Alloy / backpan','Post / telescoping')) else detail
         for f in me.loop_triangles:
             for v_id in f.vertices:
                 v=me.vertices[v_id].co
@@ -117,40 +138,55 @@ def export(name,w,h):
                 if key not in keys:
                     keys[key]=len(keys)
                     xyz.extend(key)
-                idx.append(keys[key])
+                target.append(keys[key])
     assert len(xyz)==len(keys)*4
-    data[name]=dict(w=w,h=h,v=xyz,i=idx)
-    print(name,len(keys),'positions',len(idx)//3,'triangles')
+    data[name]=dict(w=w,h=h,r=r,v=xyz,i=idx+detail,far=len(idx))
+    print(name,len(keys),'positions',(len(idx)+len(detail))//3,'triangles,',len(idx)//3,'far')
 data={}
-for slot,name,w,h,shape in [
-    (-5,'chevron',.654,.802,'rect'),
-    (-3.75,'warning',1.064,.928,'triangle'),
-    (-2.60,'speed',.628,.628,'round'),
-    (-1.64,'distance',.641,.252,'rect'),
-    (-.44,'tunnel',.829,.967,'rect'),
-    (1.69,'direction',2.815,.864,'rect')]:
+for slot,name,w,h,shape,r in [
+    (-4.65,'chevron',.654,.802,'rect',.039),
+    (-3.55,'warning',1.064,1.064*sqrt(3)/2,'triangle',.059),
+    (-2.41,'speed',.712,.712,'round',.356),
+    (-1.41,'distance',.818,.299,'rect',.042),
+    (-.33,'tunnel',.872,.926,'rect',.054),
+    (1.81,'direction',2.815,.864,'rect',.064)]:
     collection=bpy.data.collections.new('Lamina / '+name)
     sc.collection.children.link(collection)
-    panel(shape,w,h)
+    panel(shape,w,h,r)
     mounts=[-.88,.88] if w>2 else [0]
-    for q in ([0] if name=='distance' else [-.223,.134] if name=='warning' else [-.228,.228]):
-        mount(w,h*q,mounts)
-    export(name,w,h)
+    # The upper rail on a triangle has less than half the available width
+    # of the lower one, including allowance for an oblique approach.
+    clamps=[(0,.439)] if name=='distance' else [(-.242,.566),(.105,.207)] if name=='warning' else [
+        (s*.225,min(w*.537,.815)) for s in [-1,1]]
+    for q,width in clamps:mount(width,h*q,mounts)
+    export(name,w,h,r)
 slot=4.2
 collection=bpy.data.collections.new('Sostegno / single galvanized post')
 sc.collection.children.link(collection)
-cylinder('Post / telescoping tube',0,.1,-.5,.034,1,1,12)
-cylinder('Post / gasket',0,.1,-.008,.036,.016,6)
-cylinder('Post / cap',0,.1,.001,.036,.005,2)
-export('post',.068,1)
+cylinder('Post / telescoping tube',0,.1,-.5,.035,1,1,10,ends=(False,True))
+cylinder('Post / gasket',0,.1,-.009,.037,.018,6,8,ends=(True,False))
+cylinder('Post / cap',0,.1,.002,.038,.006,2,8,ends=(False,True))
+export('post',.07,1)
 slot=4.62
 collection=bpy.data.collections.new('Sostegno / foot')
 sc.collection.children.link(collection)
-cylinder('Foot / skirt',0,.1,.043,.058,.158,3)
-cylinder('Foot / ring',0,.1,.131,.061,.018,2)
-cylinder('Foot / collar',0,.1,.154,.041,.028,4)
+cylinder('Foot / skirt',0,.1,.028,.058,.19,3,ends=(False,False))
+cylinder('Foot / ring',0,.1,.131,.061,.019,2,8)
+cylinder('Foot / collar',0,.1,.154,.044,.03,4,8,ends=(False,True))
 cylinder('Foot / through-pin',0,.1,.067,.011,.141,5,6,True)
-export('base',.121,.168)
+export('base',.122,.169)
 bpy.context.preferences.filepaths.save_version=0
+bpy.context.preferences.filepaths.file_preview_type='NONE'
+for screen in bpy.data.screens:
+    for area in screen.areas:
+        for view in area.spaces:
+            if view.type=='FILE_BROWSER' and view.params:view.params.directory=b'//'
+            if view.type!='VIEW_3D':continue
+            view.region_3d.view_distance=8.2
+            view.region_3d.view_location=(0,0,-.17)
+            view.region_3d.view_rotation=Euler((1.37,0,pi-.16),'XYZ').to_quaternion()
+            view.shading.color_type='MATERIAL'
+            view.shading.show_cavity=True
+            view.overlay.show_overlays=False
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/Segnali.blend'),compress=True)
-(ROOT/'src/sign-kits.js').write_text('// Generated from art/Segnali.blend by art/segni.py. Local integer units = 0.1 mm.\nexport const kits='+json.dumps(data,separators=(',',':'))+'\n',encoding='utf8')
+(ROOT/'src/sign-kits.js').write_text('// Generated from art/Segnali.blend by art/segni.py. Local integer units = 0.1 mm.\nexport const kits='+json.dumps(data,separators=(',',':'))+'\n',encoding='utf8',newline='\n')

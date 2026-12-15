@@ -1,4 +1,4 @@
-// Static hosting assembly. Keep the public checkout separate from art
+// Assemble the Vite client for a static or Worker-backed deployment. Keep the public checkout separate from art
 // sources, local profiles, film files, captures and development utilities.
 import {readFile,mkdir,writeFile,copyFile,readdir,unlink,stat} from 'node:fs/promises'
 import path from 'node:path'
@@ -7,19 +7,23 @@ import assert from 'node:assert/strict'
 import {buildPacks} from './site-packs.mjs'
 const root=fileURLToPath(new URL('../',import.meta.url))
 const input=path.resolve(root,'dist')
-const project=path.resolve(root,'sites',process.argv[3]==='preview'?'strada-passo-sera':'strada-release')
+const worker=process.argv[3]==='worker'
+const scratch=process.argv[3]==='stage'
+const project=scratch?path.resolve(root,'temp','strada-worker'):path.resolve(root,'sites',process.argv[3]==='preview'?'strada-passo-sera':'strada-release')
 const manifest=JSON.parse(await readFile(path.join(project,'.openai','hosting.json'),'utf8'))
-assert.equal(manifest.static.directory,'dist')
+if(worker||scratch){assert.equal(manifest.d1,'DB');assert(!manifest.static)}
+else assert.equal(manifest.static.directory,'dist')
 assert(manifest.project_id)
-const dist=path.resolve(project,'dist')
+const dist=path.resolve(project,'dist',worker||scratch?'client':'.')
 const url=new URL(process.argv[2])
 assert(url.hostname.endsWith('.chatgpt.site')&&url.protocol==='https:'&&url.pathname==='/')
 await mkdir(dist,{recursive:true})
 const html=await readFile(path.join(input,'index.html'),'utf8')
-const license=await readFile(path.join(root,'node_modules','three','LICENSE'),'utf8')
+const license=await readFile(path.join(root,'node_modules','three','LICENSE'),'utf8')+'\nQR Code Generator\n'+await readFile(path.join(root,'QR-LICENSE.txt'),'utf8')
 const {manifest:packs,content,markup}=await buildPacks(input)
 const lines=[
   ...markup,
+  '<meta name="referrer" content="no-referrer">',
   '<meta name="description" content="Take the wheel on a 24 km drive from an alpine lake to the Italian coast. Three sports cars, six stages, time trials and racing.">',
   '<meta property="og:type" content="website">',
   '<meta property="og:title" content="Strada — Passo Sera">',
@@ -68,4 +72,24 @@ for(const name of await readdir(path.join(dist,'assets'))){
   await unlink(path.join(dist,key))
 }
 await writeFile(path.join(project,'.gitattributes'),'* -text\n')
-console.log('Prepared',keep.size+2,'static files')
+if(worker||scratch){
+  const dir=path.join(project,'dist','server')
+  const built=path.join(project,'dist','.openai')
+  const migrations=path.join(project,'drizzle')
+  for(const name of [dir,built,migrations,path.join(project,'worker')])await mkdir(name,{recursive:true})
+  const code=await readFile(path.join(root,'server','index.js'),'utf8')
+  for(const sql of await readdir(path.join(root,'server','drizzle'))){
+    assert(/^\d{4}_[a-z0-9_]+\.sql$/.test(sql))
+    const file=path.join(migrations,sql),next=await readFile(path.join(root,'server','drizzle',sql),'utf8')
+    const old=await readFile(file,'utf8').catch(e=>{if(e.code!=='ENOENT')throw e})
+    if(old===undefined)await writeFile(file,next,{flag:'wx'})
+    else assert.equal(next.replaceAll('\r',''),old.replaceAll('\r',''),'Published migration is immutable')
+  }
+  await writeFile(path.join(project,'worker','index.js'),code)
+  await copyFile(path.join(project,'.openai','hosting.json'),path.join(built,'hosting.json'))
+  // Serve the tiny HTML shell at / even where asset routing is file-only.
+  const source=code.replace('const rootPage=null',()=> 'const rootPage='+JSON.stringify(page))
+  assert(source.includes('id=\\"world\\"'))
+  await writeFile(path.join(dir,'index.js'),source)
+}
+console.log('Prepared',keep.size+2,'client files',worker||scratch?'with private drive server':'')

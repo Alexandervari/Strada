@@ -1,3 +1,5 @@
+@import './controls.css';
+@import './road-menu.css';
 :root{
  color-scheme:dark;--amber:#ffb512;--gold:#ffbf31;--white:#f8f8f6;--ink:#131618;
  --ease:cubic-bezier(.23,1,.32,1);--edge:clamp(20px,3.55vw,96px);--bottom:clamp(17px,4.35vh,80px);
@@ -171,13 +173,6 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
  #driveMode{font-size:.89em}
 }
 
-#touch{display:none}
-#touch>div{display:flex;gap:9px;position:absolute;bottom:calc(env(safe-area-inset-bottom) + 10px);align-items:flex-end}
-#touch button{display:grid;place-items:center;border:1px solid #ffffff8c;background:#11161a5e;width:clamp(48px,8vw,82px);height:clamp(54px,9vw,86px);border-radius:8px;font-size:12px;letter-spacing:.044em;font-weight:600;touch-action:none}
-#touch button.pressed{background:#ffd13d59;border-color:var(--gold)}
-.touchDrive{right:15px}.touchSteer{left:15px}
-.touchDrive button:last-child{height:clamp(76px,11vw,120px)!important;background:#ffb51236!important}
-.touchDrive button:first-child{width:44px!important;height:44px!important}
 /* The diagonal follows the crest on the nose badge and opens up the road
    to the right of the navigation list. The edge remains outside the labels. */
 #overlay{--slope:min(13vw,20.7vh);--panel:clamp(347px,31.8vw,788px);z-index:3;isolation:isolate;overflow:hidden;background:linear-gradient(0deg,#070e13a3,transparent 17%,transparent 86%,#090d122e)}
@@ -278,11 +273,6 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
  .photo .hints button{gap:.52em}
 }
 @media (pointer:coarse){
- #touch{display:block}
- #hud{--bottom:16px;--edge:15px;--dial:clamp(96px,min(20vw,30vh),220px)}
- .instruments,.compact .instruments{bottom:calc(clamp(76px,11vw,120px) + 15px + env(safe-area-inset-bottom))}
- .navigator{bottom:calc(clamp(54px,9vw,86px) + 16px + env(safe-area-inset-bottom))}
- .touchDrive button:last-child.pressed{background:#ffb512ba!important}
  .quick .tapCamera{display:grid}
  .quick{height:40px;margin-top:-10px;margin-right:-10px;gap:0}
  .quick button{width:40px;height:40px;font-size:max(16px,1em)}
@@ -341,13 +331,6 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 
 #gear.sequential{min-width:2.06em;letter-spacing:.025em}
 #gear.shiftReady{background:#e0331ddb;border-color:#ffcbb3;box-shadow:0 0 .47em #f0482587}
-.touchShift{left:50%;transform:translateX(-50%)}
-#touch .touchShift button{font-size:23px;width:clamp(39px,6.6vw,65px);height:clamp(42px,8vw,60px)}
-@media(max-width:565px) {
-  #touch .touchShift{bottom:calc(93px + env(safe-area-inset-bottom))}
-  #touch .touchShift button{height:36px;width:36px}
-}
-
 .photo .focusRing{position:absolute;top:var(--bottom);right:var(--edge);display:flex;align-items:center;gap:1px;font-size:clamp(12px,.99vw,24px)}
 .focusRing button{display:inline-flex;align-items:center;gap:.7em;min-height:36px;padding:.7em 1.12em;background:#0d1016aa;letter-spacing:.045em}
 .focusRing svg{width:1.41em;height:1.41em}

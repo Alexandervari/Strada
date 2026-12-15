@@ -25,7 +25,7 @@ export class Journey{
     this.available=!!this.saved
   }
   checkpoint(s,closing=false){
-    if(this.staging||s.racing||s.competing||!s.started||s.wrecked||s.finished)return
+    if(this.staging||s.pair||s.racing||s.competing||!s.started||s.wrecked||s.finished)return
     const d=Math.floor(s.d)
     if(!valid(d)||s.d-(this.origin??s.entry)<80)return
     if(!closing&&Math.abs(d-this.last)<180)return
@@ -42,7 +42,7 @@ export class Journey{
     return this.available&&!s.racing&&!s.competing&&!s.finished&&Math.abs(s.d-this.saved)>55?this.saved:0
   }
   finish(s){
-    if(s.racing||s.competing||this.staging||!s.started||!s.finished||!this.saved)return
+    if(s.pair||s.racing||s.competing||this.staging||!s.started||!s.finished||!this.saved)return
     // A quick jump to the last sector must not erase a separate long drive.
     if(this.available&&s.entry>this.saved+55)return
     try{localStorage.removeItem(key)}catch{}

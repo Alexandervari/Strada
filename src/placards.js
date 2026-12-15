@@ -4,24 +4,19 @@ import {Vector3} from 'three'
 import {roadPoint} from './route.js'
 import {mountingHeight} from './sign-sites.js'
 import {kits} from './sign-kits.js'
+import {atlasSize,faces} from './sign-layout.js'
 
 const point=new Vector3()
 const compiled=new Map()
 function read(name){
   if(compiled.has(name))return compiled.get(name)
-  const {v,i,w,h}=kits[name]
+  const {v,i,w,h,far}=kits[name]
   const vertices=[]
   for(let n=0;n<v.length;n+=4){
     const x=v[n]*.0001,y=v[n+1]*.0001,z=v[n+2]*.0001,k=v[n+3]
-    vertices.push({x,y,z,k,u:.5+x/w,t:.5+y/h})
+    vertices.push({x,y,z,u:.5+x/w,t:.5+y/h,tone:[x,y,k]})
   }
-  const main=[],detail=[]
-  for(let n=0;n<i.length;n+=3){
-    const a=vertices[i[n]]
-    const high=a.k===0||a.k===3&&a.z<.007||name==='post'&&a.k===1
-    ;(high?main:detail).push(i[n],i[n+1],i[n+2])
-  }
-  const geo={vertices,main,detail,w,h}
+  const geo={vertices,main:i.slice(0,far),detail:i.slice(far)}
   compiled.set(name,geo)
   return geo
 }
@@ -30,26 +25,35 @@ export function erect(batch,site){
   const p=roadPoint(d,x)
   const co=Math.cos(yaw),si=Math.sin(yaw)
   const fine=batch.detail??=[]
-  const add=(name,dx,dy,cell=0,length=1)=>{
-    const {vertices,main,detail,w,h}=read(name)
+  const add=(name,dx,dy,board=null,length=1)=>{
+    const {vertices,main,detail}=read(name)
     const start=batch.pos.length/3
-    const u=cell%4*.25,v=.75-Math.floor(cell/4)*.25
-    const sheets=Array.from({length:7},(_,k)=>[w,h,k])
+    let u=0,v=0,du=0,dv=0
+    if(board){
+      const {x,y,width,height,pad}=faces[board.cell]
+      u=(x+pad)/atlasSize
+      v=1-(y+height-pad)/atlasSize
+      du=(width-2*pad)/atlasSize
+      dv=(height-2*pad)/atlasSize
+      if(board.mirror){u+=du;du=-du}
+      const planes=batch.planes??=[]
+      planes.push(batch.idx.length,main.length,si,co)
+    }
     for(const a of vertices){
       const vx=dx+a.x
       // Only stretch the buried end of the tube, keeping its cap round.
       const y=name==='post'&&a.y<-.95?-length:a.y
       point.set(p.x+co*vx+si*a.z,p.y+dy+y,p.z+si*vx-co*a.z)
-      batch.vertex(point,u+.001+a.u*.248,v+.001+a.t*.248,sheets[a.k])
+      batch.vertex(point,u+a.u*du,v+a.t*dv,a.tone)
     }
     for(let i=0;i<main.length;i++)batch.idx.push(main[i]+start)
     for(let i=0;i<detail.length;i++)fine.push(detail[i]+start)
   }
-  for(const item of boards)add(item.kind,0,item.h,item.cell)
+  for(const item of boards)add(item.kind,0,item.h,item)
   const top=h+(boards[0].kind==='warning'?.185:.257)
   for(const dx of boards[0].kind==='direction'?[-.88,.88]:[0]){
     const base=mountingHeight(site,dx)
-    add('post',dx,top,0,top-base+.178)
+    add('post',dx,top,null,top-base+.178)
     add('base',dx,base)
   }
 }
@@ -59,6 +63,20 @@ export function finishKit(batch){
   const nearStart=batch.idx.length
   if(batch.detail)for(const v of batch.detail)batch.idx.push(v)
   const packet=batch.packet()
-  if(packet)packet.far=nearStart
+  if(packet){
+    packet.far=nearStart
+    // Float32 world coordinates are millimetres apart at Punta Stella.
+    // Preserve the exact plane normal instead of magnifying that error
+    // into moving facets on shiny ink or the zinc back of a disc.
+    const planes=batch.planes,normal=packet.normal
+    for(let i=0;i<planes.length;i+=4){
+      const first=planes[i],count=planes[i+1],si=planes[i+2],co=planes[i+3]
+      for(let k=first;k<first+count;k++){
+        const j=packet.index[k]
+        const sign=packet.tone[3*j+2]===0?1:-1
+        normal[j*3]=-sign*si;normal[j*3+1]=0;normal[j*3+2]=sign*co
+      }
+    }
+  }
   return packet
 }

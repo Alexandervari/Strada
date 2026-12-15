@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {boscoData} from './bosco.js'
+import {handheld,SurfaceImages} from './surface-images.js'
 import {prepareCoachView,beginCoachView} from './coach-lod.js'
 import {collectLamps} from './lamp-field.js'
 import {PhotoLens} from './lens.js'
@@ -14,7 +15,7 @@ import {loadLampGlass} from './lamp-glass.js'
 import {ondaData} from './onda.js'
 import {Riva} from './riva.js'
 import {readRiva} from './riva-records.js'
-import {profiles,screenScale,effectPlan,reflectionSchedule} from './fidelity.js'
+import {profiles,renderPixelCap,screenScale,effectPlan,reflectionSchedule} from './fidelity.js'
 import {reflectionBand} from './reflection-band.js'
 import {signage} from './signage.js'
 import {surfaceMaterials} from './surface.js'
@@ -111,19 +112,22 @@ export class Renderer {
     this.camIndex=0
     this.look=new Glance()
     this.view=profiles[0]
-    this.maxPixels=this.view.pixels
     this.data={}
     this.garage=new Map()
+    this.partners=new Map()
+    this.models=new Map()
     this.position=0
     this.lens=new PhotoLens()
   }
-  async prepare(){
+  async prepare(index=0,redraw){
+    this.handheld=handheld(globalThis.matchMedia?.('(pointer:coarse)').matches,this.canvas.clientWidth,this.canvas.clientHeight)
+    const images=this.images=new SurfaceImages(this.handheld,index,this.r.capabilities.maxTextureSize,redraw)
     this.landscape=new Landscape()
     this.landscape.warm(0)
     let count=0
     const notify=()=>this.report?.(++count/(surfaceFiles.length+26))
     const [maps,data,habitat,lite,loam,windTable]=await Promise.all([
-      fetchMaps([...surfaceFiles,'botany.webp'],notify),
+      fetchMaps([...surfaceFiles,'botany.webp'],notify,images),
       vehicleData(0).then(v=>{notify();return v}),habitatData(),
       fetchFleet(vehicleData),boscoData().then(t=>{notify();return t}),ondaData().then(t=>{notify();return t})
     ])
@@ -148,8 +152,8 @@ export class Renderer {
     this.crashes=new CrashFX(this.scene,this.u)
     this.u.crashLight={value:this.crashes.heat}
     const [villages,bridges,basin,cockpit,tunnels,funivia,stella,forte,wings,porto,ivy,sprigs,cascade,observatory,timing,understory,relief,strata,bankBeds,crinale,lampGlass,coast]=await Promise.all([
-      loadVillages(this.u,this.r),loadBridges(this.u),loadBasin(this.u),loadCockpit(this.u),
-      loadTunnels(this.u),loadFunivia(this.u),loadStella(this.u),loadForte(this.u),loadWings(this.u),loadPorto(this.u),loadIvy(this.u),loadSprigs(this.u,habitat),loadCascata(this.u),loadObservatory(this.u),loadTiming(this.u),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),readRiva()
+      loadVillages(this.u,this.r,images),loadBridges(this.u,images),loadBasin(this.u),loadCockpit(this.u),
+      loadTunnels(this.u,images),loadFunivia(this.u),loadStella(this.u,images),loadForte(this.u,images),loadWings(this.u),loadPorto(this.u),loadIvy(this.u),loadSprigs(this.u,habitat),loadCascata(this.u),loadObservatory(this.u),loadTiming(this.u),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),readRiva()
     ].map(pending=>Promise.resolve(pending).then(result=>{notify();return result})))
     this.crinale=crinale
     this.lampGlass=lampGlass
@@ -206,8 +210,14 @@ export class Renderer {
     this.stream(0,true)
     notify()
   }
+  model(id){
+    if(this.data[id])return Promise.resolve(this.data[id])
+    if(!this.models.has(id))this.models.set(id,vehicleData(id).then(model=>this.data[id]=model)
+      .finally(()=>this.models.delete(id)))
+    return this.models.get(id)
+  }
   async changeCar(id,tint=lineup[id].tint){
-    if(!this.data[id])this.data[id]=await vehicleData(id)
+    if(!this.data[id])await this.model(id)
     prepareCoachView(this.data[id])
     this.crashes?.reset()
     this.cockpit?.repair?.()
@@ -272,7 +282,6 @@ export class Renderer {
       this.probeMark=-Infinity
     }
     this.scale=scale
-    this.maxPixels=view.pixels
     this.mirrorScale=mirrorScale
     this.resize()
   }
@@ -280,7 +289,7 @@ export class Renderer {
     this.width=Math.max(2,this.canvas.clientWidth);this.height=Math.max(2,this.canvas.clientHeight)
     const ratio=this.width/this.height
     const factor=exportPixels?Math.min(4096/Math.max(this.width,this.height),Math.sqrt(exportPixels/(this.width*this.height))):
-      screenScale(this.width,this.height,devicePixelRatio,this.scale,this.maxPixels)
+      screenScale(this.width,this.height,devicePixelRatio,this.scale,renderPixelCap(this.view,this.handheld))
     const w=Math.max(2,Math.round(this.width*factor)),h=Math.max(2,Math.round(this.height*factor))
     this.camera.aspect=ratio
     this.camera.updateProjectionMatrix()
@@ -362,13 +371,33 @@ export class Renderer {
     u.brakePower.value=brake;u.lampsOn.value=light
     u.forest.value=blend(d,forests,76)
   }
+  // A second driver has the same bodywork and deformation mesh as the
+  // local car. Both can select the same model: their paint, wheel frames,
+  // glass and damage must still be independent. Reuse prepared geometry.
+  partner(t){
+    const id=t.id
+    if(!this.data[id]){
+      if(!t.requested){
+        t.requested=true
+        this.model(id).catch(()=>{}) // retain the small model on a failed transfer
+      }
+      return null
+    }
+    if(!this.partners.has(id)){
+      const own={...this.u,playerPos:{value:new V()},playerDir:{value:new V(0,0,-1)},odometer:{value:t.d}}
+      const car=new Motor(this.data[id],own,common,t.tint,this.data[0])
+      car.params.surfaceTag.value=.78
+      this.partners.set(id,car)
+    }
+    return this.partners.get(id)
+  }
   updateTraffic(s,orbit,shutter=false){
     const cars=this.trafficPool,lights=this.u.cars.value,axes=this.u.axes.value
     const list=s.nearby??[]
     const back=this.look.enabled||this.incident?278:this.camIndex===4?146:26
     const visible=t=>t.active&&Math.abs(t.d-s.d)<278&&(t.d>s.d-back||orbit)
     for(const [t,car] of cars)if(!visible(t)||!list.includes(t)){
-      this.standby[car.data.variant??t.id].push(car)
+      if(car.data.lite)this.standby[car.data.variant??t.id].push(car)
       car.removeFromParent()
       cars.delete(t)
     }
@@ -376,9 +405,15 @@ export class Renderer {
     for(const t of list){
       if(!visible(t))continue
       let car=cars.get(t)
+      const partner=t.remote?this.partner(t):null
+      if(partner&&car?.data.lite&&!car.panelDamage){
+        car.removeFromParent()
+        this.standby[t.id].push(car)
+        car=null
+      }
       if(!car){
         const index=fleetKey(t)
-        car=this.standby[index].pop()||new Motor(this.trafficData[index],this.u,common,t.tint)
+        car=partner||this.standby[index].pop()||new Motor(this.trafficData[index],this.u,common,t.tint)
         car.setPaint(t.tint)
         car.traverse(o=>o.layers.set(5))
         this.scene.add(car)
@@ -387,6 +422,13 @@ export class Renderer {
       const a=heading(t.d)+(t.sign<0?Math.PI:0)+t.yaw
       roadPoint(t.d,t.l,-.00117*t.l*t.l+.009,car.position)
       car.rotation.set(Math.atan(grade(t.d))*t.sign,-a,Math.atan(bank(t.d))*t.sign,'YXZ')
+      if(!car.data.lite){
+        car.params.playerPos.value.copy(car.position)
+        car.params.playerDir.value.set(Math.sin(a),0,-Math.cos(a))
+        car.params.odometer.value=t.d
+        setCoat(car.params,s)
+        car.updateAero?.({time:t.time,vel:t.speed,brake:t.brake,ride:t.visualRide})
+      }
       car.poseTraffic(t,this.u.lampsOn.value,shutter)
       car.updateMatrixWorld()
       if(count<lights.length){
@@ -597,7 +639,9 @@ export class Renderer {
       this.visible(d,165,102)
       this.nature.selectPass(1)
       this.cockpit.reflect(this.r,this.scene,s,this.car,reframe)
-      this.cockpit.sunMap.update(this.r,moving?Math.min(2048,this.view.shadow):this.view.shadow,!!orbit,reframe,moving)
+      // Auto's zero is a request for the adaptive atlas, not unlit trim.
+      const sunWidth=this.view.shadow||this.shadowTex?.width||0
+      this.cockpit.sunMap.update(this.r,moving?Math.min(2048,sunWidth):sunWidth,!!orbit,reframe,moving)
     }
     this.nature.selectPass(0)
     this.optics.expose(this.camera,this.car,time,reframe,still||!!orbit||time===0,this.motion,0,this.lens)

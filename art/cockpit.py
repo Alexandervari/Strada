@@ -22,6 +22,7 @@ from math import cos, sin, sqrt, pi, tau, radians, atan2, exp
 from mathutils import Vector as V, Euler, Matrix
 from mathutils.bvhtree import BVHTree
 from pathlib import Path
+from array import array
 from contextlib import contextmanager
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -60,13 +61,17 @@ bpy.context.preferences.filepaths.save_version = 0
     BURL, MESH_INLAY, SUEDE, WELT, GLOVES_WELT, ABS_LAMP, TC_LAMP, BRAKE_LAMP, RAIN_LAMP,
     VERDE, RIM_HIDE, ALLOY, OXBLOOD, DUCT, GLINT, GRAIN
 ) = range(81)
+# Materials whose grain is measured in metres. The glove pads already have
+# their own charts along the fingers. Screen, label and wiper UVs are data.
+cloth={HIDE,NUBUCK,TANNED,HEADLINER,DASH,PAD,GLOVE,GAUNTLET,FABRIC,
+       SADDLE,SUEDE,WELT,GLOVES_WELT,RIM_HIDE,GRAIN,CARBON,VENEER,BURL}
 swatches = [
     ('Nappa',0x222327),('Punched hide',0x242527),('Microfibre',0x303236),('Gasket',0x101112),
     ('Soft touch',0x28282b),('Piano black',0x171719),('Stainless',0x99999d),('Chrome',0xcacdd2),
     ('Anodized',0x45454a),('Twill',0x343535),('Accent',0xb4371c),('Thread',0xdf9a44),
     ('Saddle seam',0x764c3d),('Walnut',0x693720),('Cuoio',0x824934),('Headlining',0x353639),
     ('Punched grille',0x292a2c),('Frit',0x161719),('Exterior',0x526372),('Lens',0x869bb3),
-    ('Instruments',0x27282b),('Auxiliary display',0x1e2529),('Engraving',0x959698),('Rev dots',0xd19227),
+    ('Instruments',0x27282b),('Auxiliary display',0x1e2529),('Engraving',0x959698),('Shift guide',0xd19227),
     ('Mirror',0x618f93),('Wing glass',0x648590),('Windscreen',0x618088),('Door glass',0x69808d),
     ('Caution',0xf1511c),('Knurl',0x4e5053),('Boss',0x1e1f21),('Chamfer',0x767579),
     ('Piping',0x28272a),('Verona crest',0xb97e30),('Ceramic',0xe8e8ec),('Dashboard',0x29292c),
@@ -158,6 +163,7 @@ class Assembly:
         self.closed=False
         self.labels=[]
         self.caps=[]
+        self.charts={}
 
     def point(self,p,uv=(0.,0.)):
         idx=len(self.p)
@@ -181,9 +187,26 @@ class Assembly:
         me.polygons.foreach_set('use_smooth',[True]*len(me.polygons))
         for i in self.caps:me.polygons[i].use_smooth=False
         me.polygons.foreach_set('material_index',[palette.index(x) for x in self.fm])
-        layer=me.uv_layers.new(name='Layout')
-        layer.uv.foreach_set('vector',[t for l in me.loops for t in self.uv[l.vertex_index]])
         me.update()
+        # A roll of leather follows the section length on both sides of
+        # its fold. Cut seams have two texture coordinates at one geometric
+        # point, so they never split the normal along the steering hoop.
+        mapped=[]
+        for poly in me.polygons:
+            i=poly.index
+            if i in self.charts:
+                corners=self.charts[i]
+            elif self.fm[i] in cloth:
+                # Short inserts use a planar cut on their broadest face.
+                # Adjacent faces of the same cut share their coordinates.
+                a,b,c=map(abs,poly.normal)
+                u,v=(1,2) if a>max(b,c) else (0,1) if c>b else (0,2)
+                corners=((self.p[j][u],self.p[j][v]) for j in self.f[i])
+            else:
+                corners=(self.uv[j] for j in self.f[i])
+            for corner in corners:mapped.extend(corner)
+        layer=me.uv_layers.new(name='Layout')
+        layer.uv.foreach_set('vector',mapped)
         ob=bpy.data.objects.new(self.name,me)
         coll.objects.link(ob)
         ob.parent=origin
@@ -211,7 +234,21 @@ def part(name,k=HIDE,group=0):
     holder.commit(collections[group],group,origins[group])
     holder=before
 
-def grid(rows,m=None,close=False,loop=False,rev=False,uv=None,caps=False,solid=False):
+def along(points):
+    """Develop a section without stretching its outer radii."""
+    result=[0.]
+    for a,b in zip(points,points[1:]):
+        result.append(result[-1]+(vec(a)-vec(b)).length)
+    return result
+
+def upholstery(rows,swap=False):
+    # Measure each course down the middle of the pad. Both dimensions are
+    # physical distances, independent of how finely the profile was sampled.
+    u=along(rows[len(rows)//2])
+    v=along([row[len(row)//2] for row in rows])
+    return (lambda i,j:(v[j],u[i])) if swap else (lambda i,j:(u[i],v[j]))
+
+def grid(rows,m=None,close=False,loop=False,rev=False,uv=None,caps=False,solid=False,chart=None):
     """Rows run along local V, columns local U. Outward normal follows U cross V."""
     if m is None: m=holder.mat
     w,h=len(rows[0]),len(rows)
@@ -224,7 +261,11 @@ def grid(rows,m=None,close=False,loop=False,rev=False,uv=None,caps=False,solid=F
         j2=(j+1)%h
         for i in range(w if close else w-1):
             t=(i+1)%w
-            holder.face((ids[j][i],ids[j][t],ids[j2][t],ids[j2][i]),m(j,i) if callable(m) else m,rev)
+            finish=m(j,i) if callable(m) else m
+            if chart and finish in cloth:
+                corners=(chart(i,j),chart(i+1,j),chart(i+1,j+1),chart(i,j+1))
+                holder.charts[len(holder.f)]=corners[::-1] if rev else corners
+            holder.face((ids[j][i],ids[j][t],ids[j2][t],ids[j2][i]),finish,rev)
     if caps:
         for j in (0,h-1):
             holder.face(tuple(ids[j]),m(max(j-1,0),0) if callable(m) else m,rev!=(j==0),cap=True)
@@ -380,7 +421,7 @@ def rim_point(a,b,grow=0):
 def wheel_rim():
     n=152
     aseq=arc(n)
-    bseq=arc(28 if track else 24)[:-1]
+    bseq=arc(28 if track else 24,.5*pi,2.5*pi)[:-1]
     def finish(j,i):
         a=(aseq[j]+aseq[j+1])*.5
         if vintage:return RIM_HIDE
@@ -388,7 +429,10 @@ def wheel_rim():
         return GRAIN if abs(sin(a))<.56 else HIDE
 
     with part('Rim | finger swells and thumb relief',group=1):
-        grid([[rim_point(a,b) for b in bseq] for a in aseq[:-1]],finish,True,True)
+        rows=[[rim_point(a,b) for b in bseq] for a in aseq[:-1]]
+        length=along([rim_center(a) for a in aseq])
+        around=along(rows[n//4]+[rows[n//4][0]])
+        grid(rows,finish,True,True,chart=lambda i,j:(length[j],around[i]))
         # Thin butt seams separate leather panels. The track hoop is a
         # single unbroken suede casting around the recessed shift lights.
         if not track:
@@ -494,12 +538,14 @@ def alloy_spoke(s):
             y=d-.023-.0082*flare*(1.-u)+crown
             row.append((s*x,y,z))
         return row
-    base=CARBON if track else ALLOY
+    # The forged back shell carries a satin face. A separate polished
+    # return runs into the dark key recess, never across the buttons.
+    base=BRUSHED if track else ALLOY
     profile=[(-.044,.037,BLACK),(-.081,.017,PAD),(-.082,.009,PAD),
-             (-.043,.0046,BLACK),(-.018,.0037,BLACK_ICE),(.01,.002,TITANIUM),
-             (.064,.00031,BRUSHED),(.111,-.00059,base),(.205,-.00165,base),
-             (.517,-.00228,base),(.813,-.00236,base),(.921,-.00215,TITANIUM),
-             (.97,-.00117,BRUSHED),(1.,.0004,BLACK_ICE),(1.,.0043,BLACK),
+             (-.043,.0046,CARBON if track else BLACK),(-.018,.0037,BLACK_ICE),(.01,.002,TITANIUM),
+             (.064,.00031,GLINT),(.111,-.00059,base),(.205,-.00165,base),
+             (.461,-.00222,base),(.725,-.00239,base),(.851,-.0024,GLINT),
+             (.921,-.00215,TITANIUM),(.97,-.00117,BRUSHED),(1.,.0004,BLACK_ICE),(1.,.0043,BLACK),
              (1.317,.0053,BLACK)]
     grid([metal(u,d) for u,d,k in profile],lambda j,i:profile[j][2],True,rev=s<0)
     # A continuous black recess below the keys catches their contact shadows.
@@ -541,10 +587,10 @@ def spokes():
         # underneath at the hoop. One inset edge catches the window light.
         bottom=-.112 if track else -.139
         for s in (-1,1):
-            rim=CARBON if track else TITANIUM
+            rim=BRUSHED if track else TITANIUM
             profile=[(.093,.016,STEM),(0.,.01,BLACK),(0.,.004,BLACK),
-                     (.038,.001,BRUSHED),(.108,-.00072,rim),(.28,-.0014,rim),
-                     (.69,-.00187,rim),(.845,-.00143,TITANIUM),(.916,-.00071,BRUSHED),
+                     (.038,.001,GLINT),(.108,-.00072,rim),(.28,-.0014,rim),
+                     (.69,-.00187,rim),(.845,-.00143,CARBON if track else TITANIUM),(.916,-.00071,BRUSHED),
                      (.979,.0007,GLINT),(1.,.0024,BLACK),(.987,.0067,BLACK),
                      (.932,.014,STEM),(.85,.017,STEM)]
             rows=[]
@@ -568,17 +614,17 @@ def wheel_hub():
     with part('Hub | horn button and enamel crest',group=1):
         if vintage:
             turned(0,-.022,0,[(.048,.042,BLACK),(.052,.008,STEM),(.052,-.0006,TITANIUM),
-                     (.0514,-.0021,GLINT),(.049,-.0031,ALLOY),(.038,-.0031,ALLOY),
-                     (.036,-.0027,GLINT),(.0355,-.0014,BLACK_ICE),(.0355,.001,BLACK)],64)
+                     (.0514,-.0021,GLINT),(.0504,-.00284,BRUSHED),(.0493,-.0031,ALLOY),
+                     (.038,-.0031,ALLOY),(.036,-.0027,GLINT),(.0355,-.0014,BLACK_ICE),(.0355,.001,BLACK)],72)
             turned(0,-.0239,0,[(.035,.0016,BLACK),(.035,-.003,STEM),
                      (.033,-.004,GRAIN),(.0301,-.0056,GRAIN),(.0188,-.0069,GRAIN)],48,cap=True)
             for a in arc(6,pi/6,tau+pi/6)[:-1]:
                 x,z=.0434*cos(a),.0434*sin(a)
                 turned(x,-.025,z,[(.0051,.001,BLACK),(.0051,-.0005,GLINT),
                        (.0043,-.0011,TITANIUM),(.0038,-.0011,BLACK_ICE)],18)
-                button(x,-.0272,z,.00376,.0024,ALLOY,12)
-                button(x,-.02737,z,.00203,.0017,BLACK,6,.00018)
-                tube([(x+.00094*s,-.02754,z+.00027*s) for s in (-1,1)],.00022,TITANIUM,4)
+                turned(x,-.0272,z,[(.00387,.0014,TITANIUM),(.00381,.0006,GLINT),
+                      (.00344,.0001,BRUSHED),(.00231,.0001,ALLOY),(.00196,.00032,BLACK)],12)
+                button(x,-.02695,z,.00209,.00096,BLACK,6,.00016)
             crest(0,-.031,0,.0137)
         elif track:
             # Swollen cover corners continue the line of the contoured rim.
@@ -587,9 +633,10 @@ def wheel_hub():
             outline=radiused(form,.022,6)
             sections=[(.92,.013,STEM),(1.05,-.012,CARBON),(1.059,-.019,BLACK),
                       (1.043,-.024,TITANIUM),(1.029,-.025,BRUSHED),(1.011,-.0254,BLACK),
-                      (.992,-.0246,BLACK),(.985,-.026,SUEDE),(.976,-.031,SUEDE),
-                      (.925,-.036,SUEDE),(.875,-.0394,SUEDE),(.829,-.0412,SUEDE),
-                      (.727,-.0424,SUEDE),(.48,-.0437,SUEDE),(.31,-.0441,SUEDE),
+                      (.992,-.0246,BLACK),(.985,-.026,NUBUCK),(.976,-.031,NUBUCK),
+                      (.925,-.036,NUBUCK),(.875,-.0394,NUBUCK),(.829,-.0412,NUBUCK),
+                      (.788,-.04186,WELT),(.772,-.04164,SUEDE),(.751,-.04229,SUEDE),
+                      (.697,-.04285,SUEDE),(.48,-.0437,SUEDE),(.31,-.0441,SUEDE),
                       (.254,-.0441,SUEDE)]
             grid([[(p.x*sc,y,p.y*sc) for p in outline] for sc,y,k in sections],
                  lambda j,i:sections[j][2],True,caps=True)
@@ -601,12 +648,13 @@ def wheel_hub():
                 (.061,.039,BLACK),(.068,.028,PAD),(.071,.018,PAD),(.071,.011,PAD),
                 (.0694,.002,TITANIUM),(.068,-.002,GLINT),(.0667,-.003,BLACK_ICE),
                 (.0661,-.012,GRAIN),(.0644,-.0172,GRAIN),(.061,-.0219,GRAIN),
-                (.0585,-.0257,GRAIN),(.055,-.0274,GRAIN),(.053,-.0277,BLACK),
-                (.0521,-.0266,BLACK_ICE),(.0518,-.0254,BLACK)],64,.997,.974,True)
+                (.0585,-.0257,HIDE),(.055,-.0274,HIDE),(.0539,-.02764,TITANIUM),
+                (.05345,-.02781,GLINT),(.053,-.0277,BLACK),(.0521,-.0266,BLACK_ICE),
+                (.0518,-.0254,BLACK)],72,.997,.974,True)
             turned(0,-.015,0,[
                 (.0515,-.023,GRAIN),(.0517,-.027,GRAIN),(.0508,-.0288,GRAIN),
                 (.0491,-.0301,GRAIN),(.046,-.0308,GRAIN),(.0321,-.032,GRAIN),
-                (.0184,-.0328,GRAIN)],64,.996,.981,True)
+                (.0184,-.0328,GRAIN)],72,.996,.981,True)
             crest(0,-.04792,.001,.0141)
             stamp(0,-.04755,-.03,.019,.004,4)
 
@@ -629,51 +677,60 @@ def controls():
                     ([(.078,-.012),(.106,-.011),(.106,.004),(.078,.005)],.092,-.0032,20,28),
                     ([(.107,-.011),(.135,-.0095),(.136,-.006),(.129,.003),(.107,.004)],.12,-.003,21,29)]
             for outline,x,z,left,right in keys:
-                poly=radiused(outline,.0033,3)
+                poly=radiused(outline,.00276,3)
                 face=-.0244 if track else -.0247
                 skin=STEM if track else BLACK_ICE
                 mould([(s*p.x,p.y) for p in poly],
                       [(.96,face+.0066,BLACK),(1.,face+.0021,BLACK),
-                       (.967,face+.00086,skin),(.87,face+.00021,skin),(.679,face,skin)])
+                       (.996,face+.00107,TITANIUM),(.964,face+.00068,skin),
+                       (.881,face+.00019,skin),(.679,face,skin)])
                 slot=left if s<0 else right
-                width=.01143 if slot in (17,20,21,23,24) else .00694
-                stamp(s*x,face-.00017,z,width,.00596 if track else .0069,slot)
-            tube([(s*.079,-.0241,.0055 if not track else .00249),
-                  (s*.112,-.0241,.00477 if not track else .0024),
-                  (s*.126,-.0241,.00416 if not track else .0024)],.00037,TITANIUM,5)
+                width=.0148 if slot in (17,20,21,23,24) else .00932
+                stamp(s*x,face-.00021,z,width,.00846 if track else .00934,slot)
+            tube([(s*.079,-.02445,.0055 if not track else .00249),
+                  (s*.105,-.02445,.00477 if not track else .0024),
+                  (s*.126,-.02445,.00416 if not track else .0024)],.00046,BRUSHED,6)
             if track:
-                # A low-profile rocker and mode dial live in dark thumb cups.
-                # A sliver of red enamel only at the function index.
+                # The pit rocker and a knurled, anodised drive selector
+                # sit below each thumb, in independent carbon saddles.
                 shape=[(.044,-.026),(.056,-.055),(.082,-.068),
                        (.095,-.054),(.096,-.022),(.065,-.017)]
                 mould([(s*p.x,p.y) for p in radiused(shape,.012,4)],
                       [(.92,.01,BLACK),(1.,.004,STEM),(1.,-.017,CARBON),
                        (.919,-.02,CARBON),(.744,-.0218,CARBON)])
                 if s<0:
-                    with transform(local((-.076,-.023,-.043),(0,.387,0))):
+                    with transform(local((-.0805,-.025,-.0454),(0,.337,0))):
                         turned(0,.0,0,[(.0132,.003,BLACK),(.0131,-.0003,TITANIUM),
                               (.0126,-.0018,BRUSHED),(.0119,-.0022,BLACK_ICE),
                               (.0112,-.0019,BLACK),(.0102,.0007,BLACK)],24,1.303,.485)
-                        turned(0,-.001,0,[(.00977,.0012,BLACK),(.00972,-.003,STEM),
-                              (.00907,-.0046,STEM),(.00802,-.0052,BLACK_ICE),
-                              (.00539,-.0056,BLACK_ICE)],24,1.36,.536,True)
-                        stamp(0,-.00683,.001,.009,.0054,7)
-                        tube([(x,-.00629,-.0079) for x in (-.0036,.0036)],.00053,OXBLOOD,5)
+                        turned(0,-.001,0,[(.00977,.0012,BLACK),(.00972,-.003,OXBLOOD),
+                              (.00907,-.0046,OXBLOOD),(.00802,-.0052,OXBLOOD),
+                              (.00539,-.0056,OXBLOOD)],28,1.36,.536,True)
+                        stamp(0,-.00683,.001,.0137,.00872,7)
+                        tube([(x,-.00629,-.0079) for x in (-.0036,.0036)],.00043,BLACK_ICE,5)
                 else:
-                    x,z=.076,-.044
+                    x,z=.0786,-.0463
                     turned(x,0,z,[(.0189,-.0194,STEM),(.0191,-.0221,TITANIUM),(.0188,-.023,BLACK),
-                        (.0165,-.0233,BLACK_ICE),(.0153,-.0228,TITANIUM),(.0147,-.0242,KNURL),
-                        (.0143,-.0291,BRUSHED),(.01344,-.0301,BLACK_ICE),(.012,-.03042,STEM),
-                        (.0084,-.03063,STEM)],32,cap=True)
-                    tube([(x,-.03063,z+r) for r in (.0082,.0123)],.00069,OXBLOOD,6)
-                    stamp(x,-.03089,z,.0089,.0055,8)
+                        (.0165,-.0233,BLACK_ICE),(.0153,-.0228,GLINT),(.0147,-.0242,KNURL),
+                        (.0146,-.0279,OXBLOOD),(.0143,-.0291,OXBLOOD),(.01344,-.0301,OXBLOOD),
+                        (.0108,-.03042,OXBLOOD),(.0102,-.0301,BLACK_ICE),(.0098,-.0301,OXBLOOD),
+                        (.0093,-.03042,OXBLOOD),(.0084,-.03063,OXBLOOD)],36,cap=True)
+                    tube([(x,-.03063,z+r) for r in (.0107,.01348)],.00062,PORCELAIN,6)
+                    stamp(x,-.03089,z,.0129,.0095,8)
+                    # Reference positions on the fixed collar. The index
+                    # belongs to the rotating red cap, not the metal trim.
+                    for side in (-1,1):
+                        stamp(x+.015*side,-.02383,z+.0078,.00452,.00452,14 if side<0 else 13)
         if not track:
             x,z=.087,-.057
             plate(x,-.006,z+.016,.031,.046,.023,.012,.0028,BLACK)
-            turned(x,0,z,[(.021,-.012,STEM),(.021,-.022,BRUSHED),(.02,-.023,BLACK_ICE),
-                           (.018,-.0234,KNURL),(.017,-.027,CHAMFER),(.015,-.0277,PIANO),
-                           (.011,-.0278,PIANO)],32,cap=True)
-            stamp(x,-.0281,z,.013,.006,12)
+            turned(x,0,z,[(.021,-.012,STEM),(.021,-.0217,TITANIUM),(.0206,-.0224,ALLOY),
+                           (.0203,-.02275,GLINT),(.01965,-.02273,TITANIUM),(.0191,-.02233,BLACK),
+                           (.01854,-.02197,BLACK),(.01833,-.02362,KNURL),(.018,-.02669,GLINT),
+                           (.0173,-.02723,BRASS),(.01669,-.02742,TITANIUM),(.01591,-.02725,BLACK_ICE),
+                           (.0149,-.02744,PIANO),(.011,-.02796,PIANO)],40,cap=True)
+            stamp(x,-.02828,z,.0238,.0106,12)
+            tube([(x-.0027,-.02787,z+.0122),(x+.0027,-.02787,z+.0122)],.00052,LIGHT_GUIDE,6)
 
 def paddles():
     pivot=local(PIVOTS[variant][:3],(-PIVOTS[variant][3],0,0))
@@ -702,7 +759,7 @@ def paddles():
                 for z in (-.008,.022):
                     tube([(.108*s,.048,z),(.108*s,.048,z+.0022)],.0052,BRUSHED,8)
                 with control(1 if s<0 else 2):
-                    blade=CARBON if track else TITANIUM
+                    blade=CARBON if track else BRUSHED
                     contour=radiused(shape,.0078,4)
                     # Pad reach is measured from the unturned hoop. The
                     # touring wheel's rounder rim sits slightly further aft.
@@ -722,7 +779,7 @@ def paddles():
                             row.append((s*x,y+curve-contact,z))
                         rows.append(row)
                     grid(rows,lambda j,i:profile[j][2],True,rev=s<0,caps=True)
-                    stamp(.122*s,.03709-contact,.047+q,.012,.0113,31 if s==-1 else 32)
+                    stamp(.122*s,.03709-contact,.047+q,.0143,.0136,31 if s==-1 else 32)
 
 def steering():
     wheel_rim()
@@ -735,14 +792,14 @@ def steering():
 
 def instrument_rings(x,r):
     """Deep painted barrel, matte anti-glare wall and turned front lip."""
-    lip=ALLOY if vintage else GLINT
+    lip=TITANIUM if vintage else GLINT
     shell=STEM if vintage else BLACK_ICE
     scale=.72 if r<.04 else .85 if r<.052 else 1.
     n=48 if r<.04 else 64 if r<.052 else 76
     # Roll the metal lip into the barrel. The satin crown is only a hair
     # above the neighbouring dark chamfer so the glass sits in shadow.
     profile=[(.0082,.0016,BLACK),(.0082,-.0031,BLACK),(.0078,-.0121,shell),
-             (.0071,-.0154,TITANIUM),(.0061,-.01657,lip),(.00536,-.01691,ALLOY),
+             (.0071,-.0154,TITANIUM),(.0061,-.01657,lip),(.00536,-.01691,BRUSHED if vintage else ALLOY),
              (.00417,-.0168,lip),(.00317,-.01628,BLACK_ICE),(.00272,-.0151,BLACK),
              (.00258,-.0128,STEM),(.00196,-.00133,TITANIUM),(.001,-.00089,BRASS),
              (.0002,-.00039,BLACK)]
@@ -834,7 +891,7 @@ def leather_brow():
         return V((x*scale*(1.-.023*turn),depth+proud-.007*foot+.037*turn,
                   z+dh+wing-.004*turn))
     rows=[[shape(x,z,d,h,w) for x,z in contour] for d,h,w,k in profile]
-    grid(rows,lambda j,i:profile[j][3])
+    grid(rows,lambda j,i:profile[j][3],chart=upholstery(rows))
     # A thin shadow break where the padded brow meets the recessed barrel.
     tube([p+V((0,-.00008,-.00018)) for p in rows[13]],.00064,BLACK,n=5)
     # A soft bottom rail receives the cluster. It also hides the open
@@ -1057,7 +1114,7 @@ def dashboard():
         samples=[i/21 for i in range(-21,22)]
         rows=[[xsec(t,y,z) for t in samples] for y,z,k in prof]
         finishes=[k for y,z,k in prof]
-        grid(rows,lambda j,i:finishes[j],rev=True)
+        grid(rows,lambda j,i:finishes[j],rev=True,chart=upholstery(rows))
         # The lower pad and window-side demister panel meet at one recess.
         tube([xsec(t,.785,.76862) for t in samples],.00097,BLACK,n=5)
         defrost_grilles(xsec)
@@ -1090,14 +1147,14 @@ def dashboard():
                 profile=[(.169,.031,.062,-.075),(.098,.046,.052,-.038),
                          (.061,.046,.042,-.011),(.009,.034,.031,0.),
                          (.003,.029,.026,0.),(.001,.026,.023,0.),
-                         (-.00087,.024,.021,0.),(-.0017,.022,.018,0.),
-                         (-.0028,.02,.016,0.),(-.00311,.017,.014,0.),
-                         (-.00325,.014,.011,0.),(-.00294,.012,.009,0.),
-                         (-.00261,.009,.007,0.)]
+                         (-.00197,.024,.021,0.),(-.0034,.022,.018,0.),
+                         (-.0048,.02,.016,0.),(-.00551,.017,.014,0.),
+                         (-.00564,.014,.011,0.),(-.00535,.012,.009,0.),
+                         (-.0043,.009,.007,0.),(-.00241,.008,.006,0.)]
                 grid([ring(0,y,z,w+dw,h+dh,.0126+dw*.15,5) for y,dw,dh,z in profile],
                      lambda j,i:((SUEDE if track else DASH),HIDE,HIDE,HIDE,BLACK,
                                  BLACK,BLACK_ICE,TITANIUM,BRUSHED,TITANIUM if track else BRASS,
-                                 BLACK_ICE,BLACK_ICE)[j],True)
+                                 BLACK_ICE,BLACK_ICE,BLACK)[j],True)
                 plate(0,.0001,0,w+.019,h+.016,.005,.012,.0012,BLACK_ICE,5)
                 uvface(0,-.00255,0,w,h,RADIO,.008,6)
                 # The two knurled crowns sit below the glass, in a recessed
@@ -1106,10 +1163,14 @@ def dashboard():
                 plate(0,-.0012,z,w+.016,.041,.0136,.012,.0023,BLACK_ICE,3)
                 for s in (-1,1):
                     x=s*(w*.5-.014)
-                    turned(x,0,z,[(.0173,-.0079,KNURL),(.0173,-.015,TITANIUM),
-                                  (.0167,-.0168,CHAMFER),(.0153,-.0172,BLACK_ICE),
-                                  (.0147,-.0169,STEM),(.0124,-.0177,STEM)],24,cap=True)
-                    tube([(x-.51*s*t,-.01795,z+.861*t) for t in (.007,.013)],.00081,PORCELAIN,5)
+                    turned(x,0,z,[(.0181,-.0074,BLACK),(.0181,-.0087,TITANIUM),
+                                  (.0175,-.0094,KNURL),(.0174,-.0178,BRUSHED),
+                                  (.0169,-.0188,GLINT),(.0161,-.0193,ALLOY),
+                                  (.0151,-.0192,BLACK_ICE),(.0147,-.0186,BLACK),
+                                  (.0138,-.0187,STEM),(.0119,-.0193,STEM),
+                                  (.0087,-.01931,STEM)],32,cap=True)
+                    tube([(x-.51*s*t,-.01951,z+.861*t) for t in (.009,.0136)],.0008,PORCELAIN,6)
+                    stamp(x,-.01957,z-.0005,.0169,.0152,51 if s<0 else 52)
                 switchgear(z)
             if track:
                 vent(.102+NAV_SHIFT,.571,.814,.279,.041,-.204,False)
@@ -1206,13 +1267,21 @@ def mirrors():
             # Only the carrier rides the persistent fold or breakaway joint.
             mount=(.426,.511,.346)[variant]
             height=(.966,.936,.948)[variant]
-            foot=[(.796,.035,.808,.053),(.807,.031,.829,.052),
-                  (.819,.026,height-.093,.044),(.837,.022,height-.084,.032)]
-            if variant==0:
-                foot=[(.81,.035,.808,.038),(.82,.031,.829,.036),
-                      (.827,.026,height-.093,.033),(.837,.022,height-.084,.029)]
-            tube([(u*s,mount+d,h) for u,d,h,_ in foot],
-                 lambda j:foot[j][3],BLACK,n=12,factor=.82,cap=True)
+            # The fixed foot rises from a moulded boot. Keep a smooth cap
+            # around the pivot even if a mirror detaches from its stalk.
+            root=.816 if variant==0 else .805
+            radius=.037 if variant==0 else .045
+            collar=[
+                (root,.796,radius,BLACK), (root,.809,radius,STEM),
+                (root+.002,.814,radius*.987,TITANIUM), (root+.004,.817,radius*.974,BLACK),
+                (root+.005,.819,radius*.968,BLACK_ICE),(.829,height-.107,.0329,BLACK_ICE),
+                (.834,height-.098,.0291,STEM),(.835,height-.094,.0274,BLACK),
+                (.835,height-.092,.0263,TITANIUM),(.835,height-.091,.0258,BLACK_ICE),
+                (.835,height-.084,.0241,BLACK_ICE),(.835,height-.081,.0204,BLACK_ICE),
+                (.835,height-.079,.013,BLACK)]
+            grid([[(s*x+r*cos(a),mount+.03+r*1.12*sin(a),h)
+                   for a in arc(18)[:-1]] for x,h,r,k in collar],
+                 lambda j,i:collar[j][3],True,caps=True)
             holder.control=9 if s<0 else 10
             x=((.978,.995,.959)[variant]-(.012 if s<0 else .004))*s
             # The far glass needs a steeper inward rake and a longer sweep
@@ -1225,8 +1294,8 @@ def mirrors():
             path=[(.825*s,mount+.024,height-.091),(.839*s,mount+.037,z-.088),
                   (.861*s,mix(mount+.047,y+.083,.72),z-.082),
                   (x-.043*s,y+.08,z-.064),(x-.008*s,y+.078,z-.04)]
-            tube(cat(path,2),lambda j:(.031,.027,.022,.02,.018,.019,.022,.025,.027)[j],
-                 BLACK_ICE,n=10,factor=.79)
+            tube(cat(path,3),lambda j:(.024,.023,.021,.020,.019,.0185,.018,.019,.02,
+                 .022,.024,.026,.027)[j],BLACK_ICE,n=14,factor=.79)
             yaw=.362 if s<0 else -.533
             with transform(local((x,y,z),(-.104 if s<0 else -.071,-s*.068,yaw))):
                 w=.218 if not track else .204
@@ -1311,7 +1380,7 @@ def hood():
 
             # The neck of the rubber insert flexes under a tapered spring.
             # The contact edge has the same exact radius as the wet mask.
-            ts=[0.,.009,.022]+[j/16 for j in range(1,16)]+[.978,.991,1.]
+            ts=[0.,.009,.022]+[j/12 for j in range(1,12)]+[.978,.991,1.]
             def strip(t):
                 x=mix(base,reach,t)
                 center=sin(pi*t)
@@ -1349,9 +1418,9 @@ def hood():
             # The spindle is fixed to the scuttle. A die-cast pivot cap,
             # two shoulders and the thin pressed arm overlap without a gap.
             collar(0,0,[(.0147,-.002),(.0147,.002),(.0136,.005),
-                        (.0128,.006),(.012,.0082)],edge,22)
+                        (.0128,.006),(.012,.0082)],edge,16)
             collar(0,0,[(.0106,.0062),(.0106,.0145),(.0097,.0163),
-                        (.0084,.0172),(.0071,.0175)],case,20)
+                        (.0084,.0172),(.0071,.0175)],case,16)
             collar(0,0,[(.0067,.0165),(.0067,.01791),(.00593,.01862)],edge,14)
             collar(0,0,[(.00454,.01813),(.00454,.01883),(.00403,.01931)],case,6)
             beam([(-.006,0,.011,.0062,.003),(.0,0,.011,.0097,.0045),(.022,.0004,.012,.0095,.0045),
@@ -1430,24 +1499,29 @@ def cast_tree(index,hands=False):
         me=ob.data
         start=len(pos)
         pos.extend(ob.matrix_world@v.co for v in me.vertices)
-        faces.extend(tuple(start+i for i in t.vertices) for t in me.loop_triangles)
+        # A legend has a transparent surround. Its rectangular UV card
+        # must not leave a dark rectangle on the key underneath it.
+        faces.extend(tuple(start+i for i in t.vertices) for t in me.loop_triangles
+                     if palette[t.material_index] not in (STAMP,GLOVE_TYPE))
     return BVHTree.FromPolygons(pos,faces,all_triangles=True)
 
-rays=[V((sqrt((i+.5)/16)*cos(i*2.39996),sqrt((i+.5)/16)*sin(i*2.39996),sqrt(1-(i+.5)/16))) for i in range(16)]
+ray_count=32
+rays=[V((sqrt(q)*cos(i*2.39996),sqrt(q)*sin(i*2.39996),sqrt(1-q)))
+      for i in range(ray_count) for q in [(i+.5)/ray_count]]
 
 def contact(bvh,p,n,viewer):
     if bvh is None or n.length_squared<.1: return 255
     if n.dot(viewer-p)<0: n=-n
     x=n.cross(V((0,0,1)) if abs(n.z)<.92 else V((0,1,0))).normalized()
     y=n.cross(x)
-    origin=p+n*.00056
+    origin=p+n*.00042
     occ=0.
     for ray in rays:
         d=ray.x*x+ray.y*y+ray.z*n
-        _,_,_,dist=bvh.ray_cast(origin,d,.132)
+        _,_,_,dist=bvh.ray_cast(origin,d,.173)
         if dist is not None:
-            occ+=1/(1+dist*24)
-    return int(255*(1-.91*occ/len(rays))+.5)
+            occ+=1/(1+dist*21+dist*dist*64)
+    return int(255*(1-.946*occ/len(rays))+.5)
 
 def encode(index,group,bvh):
     verts=[]
@@ -1457,6 +1531,8 @@ def encode(index,group,bvh):
         if g!=group: continue
         me=ob.data
         me.calc_loop_triangles()
+        layout=array('f',[0.])*(2*len(me.loops))
+        me.uv_layers['Layout'].uv.foreach_get('vector',layout)
         mx=ob.matrix_world
         rotation=mx.to_3x3()
         # A closed part can omit triangles facing away from the entire head box.
@@ -1502,8 +1578,10 @@ def encode(index,group,bvh):
             if x*v==y*u and y*w==z*v and z*u==x*w:continue
             poly=me.polygons[pid]
             m=palette[poly.material_index]
-            for i in face.vertices:
-                key=(i,m,field,pid if cap else -1)
+            for i,loop in zip(face.vertices,face.loops):
+                tu=round(layout[loop*2]*8192)
+                tv=round(layout[loop*2+1]*8192)
+                key=(i,m,field,pid if cap else -1,tu,tv)
                 if key not in lut:
                     lut[key]=len(verts)
                     v=me.vertices[i]
@@ -1511,9 +1589,6 @@ def encode(index,group,bvh):
                     a,b,c=normal
                     if i not in ao:
                         ao[i]=contact(bvh,mx@v.co,rotation@v.normal,viewer) if group!=2 else 255
-                    u,t=uv[i]
-                    tu=round(u*8192)
-                    tv=round(t*8192)
                     verts.append(struct.pack('<hhhbbbBhhBB',
                         *xyz[i],
                         round(a*127),round(c*127),round(-b*127),m,

@@ -6,9 +6,10 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import * as T from 'three'
 import {Drive} from '../src/drive.js'
-import {LENGTH} from '../src/route.js'
+import {LENGTH,sections,finishName} from '../src/route.js'
 import {loadCockpit,unpackCockpits} from '../src/cockpit.js'
-import {mechanicalReadings,paddleTravel,auxiliarySweep,consoleTravel,clutchTravel} from '../src/cockpit-dials.js'
+import {mechanicalReadings,paddleTravel,auxiliarySweep,consoleTravel,clutchTravel,makeInstruments} from '../src/cockpit-dials.js'
+import {instrumentGlyphs,label,measureLegend} from '../src/instrument-type.js'
 import {makeGrip} from '../src/cockpit-hands.js'
 import {advanceWiper} from '../src/cockpit-weather.js'
 
@@ -84,6 +85,36 @@ function trimPoint(x,y,z,pitch,yaw,u,depth,h){
   const t=depth*cos(pitch)-h*sin(pitch)
   return [x+u*cos(yaw)-t*sin(yaw),z+depth*sin(pitch)+h*cos(pitch),-(y+u*sin(yaw)+t*cos(yaw))]
 }
+
+test('Main upholstery, twill and veneer panels retain their material scale across the dashboard',()=>{
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+  const u=new T.Vector2(),v=new T.Vector2(),w=new T.Vector2()
+  for(const [id,{cabin}] of decoded.entries()){
+    const {position,uv,finish}=cabin.attributes
+    const indices=cabin.index.array
+    for(const material of [[35,59,65,80],[9,67],[13,14,35]][id]){
+      let total=0,mapped=0,stretched=0
+      for(let j=0;j<indices.length;j+=3){
+        const i=indices[j],k=indices[j+1],l=indices[j+2]
+        if(finish.getX(i)!==material)continue
+        a.fromBufferAttribute(position,i)
+        b.fromBufferAttribute(position,k).sub(a)
+        c.fromBufferAttribute(position,l).sub(a)
+        const area=b.cross(c).length()
+        if(area<5e-8)continue
+        u.fromBufferAttribute(uv,i)
+        v.fromBufferAttribute(uv,k).sub(u)
+        w.fromBufferAttribute(uv,l).sub(u)
+        const cut=abs(v.cross(w))
+        total+=area
+        mapped+=cut
+        if(cut/area<.48||cut/area>2.07)stretched+=area
+      }
+      assert(total>0&&mapped/total>.84&&mapped/total<1.17,names[id]+' material scale '+material)
+      assert(stretched/total<.025,names[id]+' stretched trim '+material)
+    }
+  }
+})
 
 test('The Strale fascia is a continuous veneered return across the passenger side',()=>{
   const {passenger}=lowerView(decoded[2])
@@ -456,19 +487,40 @@ function neutralGlove(id,model){
 // of the physical rim to within the small thumb cutouts. Derive this curve
 // from Blender geometry independently of the animation's analytic formula.
 function hoopSegments(wheel,id){
-  const opposite=id===1?14/27:12/23
   const {position,uv,finish}=wheel.attributes
-  const rows=Array.from({length:152},()=>[])
+  // U records distance around the wheel in metres. The split between
+  // the first and last UV station must leave one sealed geometric seam.
+  // The shorter spoke wraps also use metre UVs. Only the hoop has a
+  // course longer than 30 cm, and it repeats the same section at each U.
+  const stations=new Map(),cuts=new Set()
+  for(let i=0;i<position.count;i++)if(uv.getX(i)>.3&&[0,67,75,80].includes(finish.getX(i)))cuts.add(uv.getY(i))
   for(let i=0;i<position.count;i++){
-    if(![0,1,9,14,59,67,75,80].includes(finish.getX(i)))continue
-    const u=uv.getX(i),v=uv.getY(i),j=Math.round(v*151)
-    const side=abs(u)<.0001?0:abs(u-opposite)<.0001?1:-1
-    if(side<0||abs(v-j/151)>.0001||!rows[j]||rows[j][side])continue
-    rows[j][side]=new T.Vector3().fromBufferAttribute(position,i)
+    if(![0,67,75,80].includes(finish.getX(i)))continue
+    const u=uv.getX(i),v=uv.getY(i)
+    const p=new T.Vector3().fromBufferAttribute(position,i)
+    if(u<0||!cuts.has(v)||hypot(p.x,p.y)<.095)continue
+    if(!stations.has(u))stations.set(u,new Map())
+    stations.get(u).set(v,p)
   }
-  assert(rows.every(([a,b])=>a&&b),'Complete steering hoop')
-  const path=rows.map(([a,b])=>a.lerp(b,.5))
-  return path.map((p,i)=>new T.Line3(p,path[(i+1)%path.length]))
+  const rows=[...stations].filter(([,row])=>row.size>=15).sort(([a],[b])=>a-b)
+  assert.equal(rows.length,153,'Complete steering hoop')
+  assert.equal(rows[0][0],0)
+  assert(rows.at(-1)[0]>1&&rows.at(-1)[0]<1.16,'Steering perimeter in metres')
+  const across=[...rows[0][1]].sort(([,a],[,b])=>a.x-b.x)
+  const inner=across[0][0],outer=across.at(-1)[0]
+  const path=rows.map(([,row])=>{
+    const a=row.get(inner),b=row.get(outer)
+    assert(a&&b,'Missing opposite side of the grip')
+    const reach=a.distanceTo(b)
+    assert(reach>(id===2?.029:.034)&&reach<.051,'Rim section width')
+    return a.clone().lerp(b,.5)
+  })
+  assert(path[0].distanceTo(path.at(-1))<.0001,'Split in the rim at the UV seam')
+  return path.slice(1).map((p,i)=>{
+    const segment=new T.Line3(path[i],p)
+    assert(abs(segment.distance()-(rows[i+1][0]-rows[i][0]))<.0019,'Distorted steering wheel grain')
+    return segment
+  })
 }
 
 test('Index and little finger grips follow the packed rim through flat sections and corners',()=>{
@@ -557,6 +609,31 @@ test('Each thumb and palm share one sealed surface after position quantisation',
       assert.equal(component.size-edges.size/2+total,2,'Unexpected opening in '+names[id])
     }
     assert.equal(palms,2,'Missing palm in '+names[id])
+  }
+})
+
+test('Both wrist closures wrap under the palms without crossing the knuckle material seam',()=>{
+  for(const [id,m] of decoded.entries()){
+    const {position,uv,finish}=m.gloves.attributes,tri=m.gloves.index.array
+    for(const side of [-1,1]){
+      // The folded end of the coloured tab is 48 to 50 mm around the
+      // gauntlet. Its negative U must stay separate from the dorsal patch.
+      const bands=[new T.Box3(),new T.Box3()]
+      for(let j=0;j<tri.length;j+=3){
+        const a=tri[j]
+        if(finish.getX(a)!==47||position.getX(a)*side<0)continue
+        const wrist=uv.getX(a)<0,box=bands[+wrist]
+        for(let k=j;k<j+3;k++){
+          const i=tri[k],u=uv.getX(i)
+          assert.equal(u<0,wrist,'The closure and knuckle shield share a face in '+names[id])
+          box.expandByPoint(new T.Vector3(abs(u),uv.getY(i),position.getY(i)))
+        }
+      }
+      const [shield,strap]=bands
+      assert(strap.max.z<shield.min.z,'The strap projects onto the hand in '+names[id])
+      assert(strap.min.x<.005&&strap.max.x>.062&&strap.max.y>.023,'Incomplete wrist closure')
+      assert(shield.max.x>.026&&shield.max.y>.08&&shield.max.z>.027,'Incomplete knuckle shield')
+    }
   }
 })
 
@@ -849,6 +926,61 @@ test('Auxiliary gauges, all four Falco labels and navigation clear their mounts 
   assert(cos(-lo)<-.87&&cos(-hi)>.87&&sin(-(lo+hi)*.5)>.999)
 })
 
+test('All three instrument faces use tabular figures and preserve the route lettering',()=>{
+  const faces=instrumentGlyphs()
+  for(let i=0;i<10;i++){
+    const outlines=new Set()
+    for(const [name,face] of Object.entries(faces)){
+      assert.equal(measureLegend(String(i),0,name),measureLegend('0',0,name))
+      assert.match(face[i][1],/^M/)
+      outlines.add(face[i][1])
+    }
+    assert.equal(outlines.size,3,'A separate drawing for each model')
+  }
+  const places=[...sections.map(s=>s.name),finishName].join(' ').replace(/’/g,"'")
+  for(const key of new Set(places+'km/h mph %°C°F×0123456789')){
+    if(key!==' ')assert(faces.standard[key]?.[1],key)
+  }
+  assert.equal(measureLegend('Costa d’Oro'),measureLegend("Costa d'Oro"))
+  assert.notEqual(faces.standard.a[1],faces.standard.A[1])
+})
+
+test('Editable dial lettering has the same metrics as the live outline renderer',()=>{
+  const previous=globalThis.Path2D
+  const cases=[
+    ['Passo delle Aquile',28,205,'left',''],
+    ['200',77,155,'center','race'],
+    ['198',45,76,'center','classic'],
+    ['1275°F',26,77,'right','']
+  ]
+  try{
+    const calls=[]
+    globalThis.Path2D=class{ constructor(drawing){this.drawing=drawing} }
+    for(const [text,px,limit,align,style] of cases){
+      const state={fillText(){}}
+      const live={
+        save(){},restore(){},translate(...v){calls.push(v)},transform(...v){calls.push(v)},
+        stroke(shape){calls.push(shape.drawing)}
+      }
+      calls.length=0
+      for(const context of [state,live])label(context,text,12,43,px,'#fff',574,align,style,limit)
+      const {width,height,origin,shear,stroke,tracking,family}=state.lettering
+      assert.equal(live.lineWidth,stroke)
+      assert.deepEqual(calls[0],[12,43])
+      epsilon(calls[1][0],px*width)
+      epsilon(calls[1][2],-px*width*shear)
+      epsilon(calls[1][3],px*height)
+      assert.deepEqual(calls[2],[origin,-50])
+      assert.equal(calls.filter(v=>typeof v==='string').length,text.replaceAll(' ','').length)
+      const w=measureLegend(text,tracking,family)+stroke+shear*100
+      assert(w*width*px<=limit+.001,'Ink must fit the cutout')
+    }
+  }finally{
+    if(previous===undefined)delete globalThis.Path2D
+    else globalThis.Path2D=previous
+  }
+})
+
 function commandRecorder(){
   const canvas={width:0,height:0,labels:[],clips:[]}
   const args=(...values)=>{for(const n of values)if(typeof n==='number')assert(Number.isFinite(n))}
@@ -863,6 +995,80 @@ function commandRecorder(){
   canvas.getContext=type=>{assert.equal(type,'2d');return context}
   return canvas
 }
+
+test('Three-digit speeds and the selected gear clear the adjacent graduations in both unit systems',()=>{
+  const previous=globalThis.document,labels=[]
+  try{
+    globalThis.document={createElement(){
+      const sheet=commandRecorder()
+      sheet.getContext('2d').fillText=function(text,x,y){
+        if(sheet.width!==960||this.textAlign!=='center')return
+        const {height,width,shear,stroke,tracking,family}=this.lettering
+        const size=+this.font.match(/([\d.]+)px/)[1]
+        const w=(measureLegend(text,tracking,family)+stroke+100*shear)*width*size
+        const h=(100+stroke)*height*size
+        labels.push({text,x,y,left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2})
+      }
+      return sheet
+    }}
+    const gauges=makeInstruments(),s=new Drive()
+    for(const id of [0,1,2])for(const imperial of [false,true]){
+      s.select(id);s.reset()
+      s.vel=183/3.6;s.gear=4
+      labels.length=0
+      gauges.update(s,id,imperial)
+      const speed=labels.find(t=>t.text===(imperial?'114':'183'))
+      assert(speed&&speed.bottom-speed.top>34,'The three-digit readout is too small on '+names[id])
+      if(id===0){
+        const [rpm,gear]=labels.filter(t=>t.text==='4'&&abs(t.x-480)<.1).sort((a,b)=>a.y-b.y)
+        assert(gear.top-rpm.bottom>7,'Corsa gear and rev scale are too close')
+      }else if(id===1){
+        const gear=labels.find(t=>t.text==='4'&&t.x===451)
+        assert(speed.left-gear.right>21,'Falco gear encroaches on the speed')
+      }else{
+        const stop=labels.find(t=>t.text===(imperial?'180':'300'))
+        assert(stop.left-speed.right>7,'Strale drum encroaches on full scale')
+      }
+    }
+  }finally{
+    if(previous===undefined)delete globalThis.document
+    else globalThis.document=previous
+  }
+})
+
+test('Live navigation switches distance units near each section and displays the route finish',()=>{
+  const previous=globalThis.document
+  try{
+    globalThis.document={createElement:commandRecorder}
+    const instruments=makeInstruments({})
+    const s=new Drive()
+    for(const car of [0,1])for(const imperial of [false,true]){
+      s.select(car);s.reset()
+      s.ride.wheels.forEach((v,i)=>v.rotorC=[314,369,297,246][i])
+      for(const next of [...sections.slice(1),{name:finishName,start:LENGTH}]){
+        for(const distance of [2000,53]){
+          s.d=next.start-distance
+          s.time+=.2
+          instruments.update(s,car,imperial)
+          const nav=instruments.radio.image.labels.map(t=>t[0])
+          assert(nav.includes(next.name))
+          assert(nav.includes(distance===2000?(imperial?'1.2 mi':'2.0 km'):(imperial?'174 ft':'53 m')))
+          if(car===1){
+            const dial=instruments.dials.image.labels.map(t=>t[0])
+            assert(dial.includes(imperial?'696°F':'369°C'))
+            assert(dial.includes(imperial?'567°F':'297°C'))
+          }
+        }
+      }
+      s.d=LENGTH;s.time+=.2
+      instruments.update(s,car,imperial)
+      assert(instruments.radio.image.labels.some(([text])=>text===(imperial?'0 ft':'0 m')))
+    }
+  }finally{
+    if(previous===undefined)delete globalThis.document
+    else globalThis.document=previous
+  }
+})
 
 async function useCockpit(callback){
   const previousFetch=globalThis.fetch,previousDocument=globalThis.document

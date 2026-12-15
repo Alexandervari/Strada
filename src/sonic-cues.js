@@ -230,6 +230,33 @@ export class AcousticCues{
     if(id===2)this.contact('lever',.058*behind+.098*inside,len*.48,.18,pitch*.728)
     if(up&&p[1]>.22)this.contact('thud',.138*load*pull,len*.742,0,pitch*1.173)
   }
+  blowout({wheel,side,speed,charge,wet,critical},state){
+    // A very short casing crack, cavity pressure release, then a rubber
+    // slap and the lighter rim against the road. Each layer follows the
+    // affected side and how much air was actually left in that wheel.
+    const front=wheel<2,inside=state.packet[14]||0
+    const pan=side*(front?.68:.55)
+    const pressure=.32+.68*clamp(charge,0,1)
+    const level=(critical?.54:.93)*(1-.24*inside)
+    const moving=smooth(.3,21,speed)
+    const latency=.004+this.rng()*.012+(critical?.061:0)
+    const tone=front?1.09:.94
+    this.play(326*tone,54,.172,.31*pressure*level,latency,pan*.68,0,.0013,this.world,88)
+    this.play(2125,320,.096,.64*pressure*level,latency+.0004,pan,.69,.0011)
+    this.play(4350,914,.277,.25*pressure*level,latency+.011,pan,1.43,.004)
+    this.play(2026,476,.61,.143*pressure*level,latency+.022,pan,.67,.024)
+    const land=latency+.054-.014*moving
+    this.contact('thud',(.095+.16*moving)*level,land,pan,.83*tone)
+    this.play(864,494,.167,.083*level,land,pan,5.02,.002)
+    this.contact('scuff',(.038+.143*moving)*level,land+.032,pan,1.027,pan*.68)
+    if(speed>4){
+      const dt=clamp(2.07/speed,.03,.35)
+      for(let i=1;i<=3;i++){
+        this.play(194,63,.095,level*(.148-.026*i),land+dt*i,pan*.82,0,.0016)
+        this.play(1051,290,.124,level*(.226-.038*i)*(1-.5*wet),land+dt*i+.002,pan,1.52,.0016)
+      }
+    }
+  }
   impact(data={},state){
     const r=this.rng,t=this.ac.currentTime
     const hit=contactFrame(data)
@@ -298,10 +325,26 @@ export class AcousticCues{
     const now=this.ac.currentTime
     for(let i=0;i<s.nearby.length;i++){
       const car=s.nearby[i],hit=car.lastImpact
+      const belt=car.burstCue
+      if(belt&&car.active&&!this.heard.has(belt)){
+        this.heard.add(belt)
+        const age=car.time-belt.time
+        const flank=(belt.mask&5?-.83:.83)
+        const dx=car.l-s.l+flank,dz=car.d-s.d+(belt.mask&3?1.27:-1.35)
+        const distance=Math.hypot(dx,dz,2)
+        if(age<.34&&distance<49){
+          const pan=clamp(dx/(Math.hypot(dx,dz*.44)+.86),-.81,.81)
+          const strength=.48*(1-.34*state.packet[14])/(1+(distance/10.8)**1.72)
+          const at=max(0,distance/343-age)+.008
+          this.play(387,52,.148,.23*strength,at,pan,.41,.0021)
+          this.play(1920,236,.17,.48*strength,at,pan,1.43,.0016)
+          this.contact('scuff',.18*strength,at+.076,pan,1.18,pan,max(1360,7412-distance*129))
+        }
+      }
       if(!hit||!car.active||this.heard.has(hit))continue
       this.heard.add(hit)
       const age=max(0,(car.time??0)-(hit.time??0))
-      if(age>.177||now-this.lastDistant<.082||now-this.lastHit<.163)continue
+      if(age>(car.remote?.325:.177)||now-this.lastDistant<.082||now-this.lastHit<.163)continue
       const px=hit.point?.[0]||0,pz=hit.point?.[2]||0
       const c=Math.cos(car.yaw||0),u=Math.sin(car.yaw||0)
       const dx=car.l-s.l+px*c-pz*u,dz=car.d-s.d-px*u-pz*c
@@ -335,6 +378,7 @@ export class AcousticCues{
     switch(action){
       case 'shift':this.shift(data,p);break
       case 'impact':this.impact(data,state);break
+      case 'blowout':this.blowout(data,state);break
       case 'recover':
         this.reset()
         this.play(161,87,.312,.082)

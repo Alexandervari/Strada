@@ -84,6 +84,7 @@ uniform vec4 mirrorLamps;
 #endif
 #ifndef LITE
 uniform vec4 coatState;
+uniform float surfaceTag;
 uniform vec3 sillState;
 #endif
 varying vec3 vLocal,vWorld,vNormal,vFace;
@@ -109,6 +110,9 @@ vec3 finishColor(int m){
   if(m==15)return vWheel.x>=0.&&coachFinish.z>.5?forgedRim(coachFinish.z):vec3(.126,.14,.164);
   if(m==16)return vec3(.74,.053,.015);
   if(m==17)return vec3(.23,.22,.21);
+  if(m==18)return vec3(.092,.091,.088);
+  if(m==19)return vec3(.018,.021,.023);
+  if(m==20)return vec3(.39,.357,.293);
   return vec3(.11);
 }
 void main(){
@@ -142,7 +146,7 @@ void main(){
     }
   }
 #endif
-  float matte=float(m==3||m==6||m==11||m==12);
+  float matte=float(m==3||m==6||m==11||m==12||m>=18);
   float shade=surfaceLight(P,N);
   vec3 H=normalize(V+sun);
   float sparkle=0.,drip=0.,film=0.,streak=0.;
@@ -212,7 +216,7 @@ void main(){
   float nv=sat(dot(N,V)),nl=max(0.,dot(N,sun));
   float f=pow5(1.-nv);
   vec3 R=reflect(-V,N);
-  float blur=m==6||m==3?3.5:m==15?1.64:m==0?.07+3.26*satin:0.;
+  float blur=m==6||m==3||m>=18?3.5:m==15?1.64:m==0?.07+3.26*satin:0.;
 #ifndef LITE
   if(vWheel.x>=0.&&metal>.5){
     float grain=m==17&&vLocal.x<.051?3.73:.92;
@@ -376,7 +380,7 @@ void main(){
     }
     float tag=.78;
   #else
-    float tag=.04;
+    float tag=surfaceTag;
   #endif
   if(m==9 || (m==8 && brake>.1)) tag+=.116;
   gl_FragColor=vec4(aerial(color,P),tag);
@@ -389,6 +393,7 @@ export class Motor extends T.Group{
     uniforms.coachFinish={value:new T.Vector4(0,0,0,data.id)}
     if(data.lite)uniforms.mirrorLamps={value:new T.Vector4(1,1,1,1)}
     if(!data.lite){
+      uniforms.surfaceTag={value:.04}
       uniforms.coatState={value:new T.Vector4(.85,.044,.044,.174)}
       uniforms.sillState={value:new T.Vector3(.018,.018,0)}
       this.updateCabin=attachCabin(uniforms,data.id)
@@ -417,7 +422,7 @@ export class Motor extends T.Group{
     this.updateAero=attachAero(this,sharedLayout)
     this.updateFlex=attachFlex(this)
   }
-  setPaint(tint){this.params.paintRGB.value.copy(paint(tint))}
+  setPaint(tint){this.params.paintRGB.value.copy(paint(tint));this.partnerTint=undefined}
   setDesign(order){
     const [livery,clearcoat,rims]=designFor(order)
     this.params.coachFinish.value.set(livery,clearcoat,rims,this.data.id)
@@ -426,8 +431,12 @@ export class Motor extends T.Group{
     // Pooled cars may have come straight from a race or a different
     // starting slot. Reset the design in place without touching player
     // paint orders, damage uniforms or the common road materials.
-    const design=gridDesign(t.grid)
-    if(this.data.lite)this.params.coachFinish.value.set(design[0],design[1],design[2],this.data.id)
+    const design=t.remote?t.design:gridDesign(t.grid)
+    if(t.remote&&t.tint!==this.partnerTint){
+      this.setPaint(t.tint)
+      this.partnerTint=t.tint
+    }
+    if(this.data.lite||t.remote)this.params.coachFinish.value.set(design[0],design[1],design[2],this.data.id)
     selectRims(this)
     // Competitors have real axle speeds and suspension, unlike the
     // kinematic village traffic. Beyond the timing line race.js keeps
@@ -436,7 +445,7 @@ export class Motor extends T.Group{
     const rear=t.rearWheel==null?t.travel/this.data.radius:t.rearWheel+coast/this.data.radius
     const front=t.frontWheel==null?t.travel/this.data.frontRadius:t.frontWheel+coast/this.data.frontRadius
     this.pose(rear,t.steer||0,t.pitch||0,t.roll||0,t.heave||0,
-      t.brakeLight??t.brake??0,lamps,t.reverseLight,front,t.ride,shutter?t:null)
+      t.brakeLight??t.brake??0,lamps,t.reverseLight,front,t.visualRide??t.ride,shutter?t:null)
   }
   pose(rollRad,steer,pitch,roll,heave,brake,light,reverse=0,frontRad=rollRad,ride=null,shutter=null){
     this.updateRolling(ride,shutter)

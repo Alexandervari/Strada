@@ -11,15 +11,20 @@ const casings=[
 ]
 
 const casingShader=/*glsl*/`
-uniform vec4 tyrePatch,tyreSpindle,tyreGround;
+uniform vec4 tyrePatch,tyreSpindle,tyreGround,tyreFold,tyreSplit;
 uniform vec3 tyreUp,tyreProfile;
 void flexCasing(inout vec3 p,inout vec3 n){
   // Rubber plus the raised tread sipes and sidewall type. Neither a body
   // insert nor a caliper shares the translated origin of a wheel mesh.
-  if(finish.x!=6. && finish.x!=3.)return;
+  vDistress=vec2(0.);
+  bool torn=finish.x>=18.&&finish.x<=20.;
+  bool rim=(finish.x==4.||finish.x==15.||finish.x==17.)&&p.x>.09&&p.x<.17;
+  if(!torn && !rim && finish.x!=6. && finish.x!=3.)return;
   float radius=tyreProfile.x,lip=tyreProfile.y;
   float rr=dot(p.yz,p.yz);
-  if(rr<=lip*lip || rr>radius*radius+.0002 || abs(p.x)>.17)return;
+  if(rim){
+    if(rr<(lip-.034)*(lip-.034)||rr>(lip+.003)*(lip+.003)||!any(greaterThan(tyreFold,vec4(.001))))return;
+  }else if(!torn&&(rr<=lip*lip || rr>radius*radius+.0002 || abs(p.x)>.17))return;
   vec3 hub=modelMatrix[3].xyz-playerPos;
   float side=dot(hub,vec3(-playerDir.z,0.,playerDir.x));
   if(abs(side)<.55)return;
@@ -30,11 +35,54 @@ void flexCasing(inout vec3 p,inout vec3 n){
   // by radial scale to work in the canonical rear-wheel coordinates.
   float invScale=front?tyreProfile.z:1.;
   vec3 down=-(tyreUp*mat3(modelMatrix))*invScale;
+  if(torn){
+    // Flaps roll with the cut. A projecting end pinned to the pavement
+    // spreads sideways instead of clipping through the road.
+    float over=max(0.,dot(p,down)-(dot(hub,tyreUp)-.0083)*invScale);
+    p-=down*over;
+    p.x+=.39*over;
+    return;
+  }
   float stroke=tyrePatch[i];
   float invR=inversesqrt(rr);
   vec3 radial=vec3(0.,p.yz*invR);
   float slope=dot(radial,down);
-  if(slope<=.54 || stroke<=0.)return;
+  // A separated belt buckles around the original cut as the carcass
+  // rotates. At the bottom the folded sidewall is forced flat by the
+  // road. Moulding, raised lettering and tread all use this deformation.
+  float folded=tyreFold[i]*invScale;
+  if(folded>.0001){
+    float rr0=rr*invR;
+    float band=smoothstep(lip,lip+.022,rr0);
+    float theta=tyreSplit[i];
+    vec2 axis=-vec2(cos(theta),sin(theta));
+    float seam=dot(axis,radial.yz);
+    float s=dot(vec2(axis.y,-axis.x),radial.yz);
+    float cut=smoothstep(.70,.995,seam);
+    // Keep the moment of failure in wheel coordinates so the exposed
+    // alloy, dent and separated shoulder stay in register as it rolls.
+    vDistress=vec2(min(1.,folded*42.),seam);
+    if(rim){
+      float lipHit=smoothstep(lip-.033,lip-.005,rr0)*smoothstep(.88,.995,seam);
+      float button=lipHit*smoothstep(.006,.036,folded);
+      float arc1=smoothstep(.08,.27,abs(s));
+      p-=radial*(.0088-.0021*arc1)*button;
+      p.x+=button*(.0047*sin(s*12.)-.0038);
+      n=normalize(n+button*vec3(.11,axis.y*s*1.283,-axis.x*s*1.283))*length(n);
+      return;
+    }
+    float ground=smoothstep(.38,.93,slope);
+    float ridge=sin(36.*s+p.x*62.)*.35+sin(11.*s+p.x*13.)*.65;
+    float contraction=folded*mix(.44+.58*cut+.119*ridge,1.,ground);
+    float crease=band*(1.-smoothstep(radius-.024,radius-.003,rr0));
+    p.x+=sign(p.x)*folded*crease*(.29+.79*ground+.41*ridge*(.39+cut));
+    p-=radial*contraction*band;
+    n=normalize(n+vec3(ridge*.183,axis.y*s,-axis.x*s)*cut*band*min(1.,folded*42.))*length(n);
+    radius-=contraction;
+    rr=dot(p.yz,p.yz);
+    invR=inversesqrt(max(.0001,rr));
+  }
+  if(rim || slope<=.54 || stroke<=0.)return;
 
   // Work in the wheel's rotating frame. The lower sector expands to the
   // free radius and then flattens against the road with a rounded edge.
@@ -48,7 +96,7 @@ void flexCasing(inout vec3 p,inout vec3 n){
   float t=clamp(.5+(sag-stroke)*1.25/stroke,0.,1.);
   float base=tyreGround[i]*invScale*smoothstep(0.,.0016,stroke);
   float drop=base+mix(sag,stroke,t)-.4*stroke*t*(1.-t);
-  float span=radius-.010-lip;
+  float span=max(.008,radius-.010-lip);
   float wall=min(1.,(r-lip)/span);
   float dw=wall>=1.?0.:1./span;
 
@@ -124,6 +172,8 @@ export function attachFlex(car){
   material.uniforms.tyrePatch={value:patch}
   material.uniforms.tyreSpindle={value:spindle}
   material.uniforms.tyreGround={value:ground}
+  material.uniforms.tyreFold={value:new Float32Array(4)}
+  material.uniforms.tyreSplit={value:new Float32Array(4)}
   material.uniforms.tyreUp={value:up}
   function updateFlex(ride){
     const wheels=ride?.wheels
@@ -142,6 +192,9 @@ export function attachFlex(car){
       // wheel.load is a fraction of the total normal force.
       patch[i]=stroke*6*load/(1+2*load)
       spindle[i]=userData.radius+userData.rideOffset
+      if(userData.belt)userData.belt.visible=false
+      material.uniforms.tyreFold.value[i]=0
+      material.uniforms.tyreSplit.value[i]=0
       // Include a quarter millimetre for the crown on the tread lands.
       ground[i]=floorAt(active&&wheels[i],car.position,up,userData.rideOffset,point)+.00025
     }

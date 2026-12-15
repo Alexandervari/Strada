@@ -470,44 +470,49 @@ void main(){
 }`
 const signFrag=/*glsl*/`
 uniform sampler2D signs;
+uniform float lampsOn,damp;
 void main(){
-  vec3 n=normalize(N);
+  vec3 n=safeNorm(N);
   vec3 view=normalize(cameraPosition-P);
   float near=1.-smoothstep(27.,78.,length(cameraPosition-P));
-  float sh=surfaceLight(P,n);
   float nl=sat(dot(n,sun));
+  // Both plate skins cast shadows. Account for the filter footprint on
+  // a grazing surface and keep the supports from showing through when
+  // backlit. The fittings and pole keep their tighter contact shadows.
+  bool plate=paint.z<.5||abs(paint.z-3.)<.5;
+  float span=212.*shadePixel*sqrt(1.-nl*nl);
+  float bias=plate?clamp(span-.036-.034*nl,0.,.126):0.;
+  float sh=surfaceLight(P+n*bias,n);
+  if(plate)sh*=smoothstep(0.,.14,nl);
   vec3 amb=ambientLight(n,P);
   vec3 ambient=amb+keyLight*(.135+nl*.614)*sh;
   vec3 c;
   if(paint.z<.5){
-    // Paper-white retroreflective film. Keep the red and amber saturation
-    // under direct sunlight and leave a slim cooler highlight by the fold.
-    vec3 base=texture2D(signs,coord,-.43).rgb;
-    float alignment=max(.0,dot(n,view));
-    float glow=pow(alignment,7.)*(.041+.35*dusk+.109*rainCloud);
-    c=base*min(vec3(1.115),ambient+(.331+glow));
+    // Let the hardware integrate the printed edges over the whole pixel.
+    // Negative mip bias on a distant sign makes the digits flash in motion.
+    vec3 base=texture2D(signs,coord).rgb;
+    vec3 delta=P-playerPos;
+    float along=dot(delta,playerDir);
+    float across=abs(dot(delta.xz,vec2(-playerDir.z,playerDir.x)));
+    float beam=smoothstep(.7,8.,along)*(1.-smoothstep(42.,96.,along));
+    beam*=1.-smoothstep(.15,.43,across/max(1.,along));
+    float glow=pow(sat(dot(n,view)),6.)*(.053+.114*dusk+.054*rainCloud+.146*lampsOn*beam);
+    c=base*min(vec3(1.014),ambient+(.357+glow));
     if(near>.0){
-      vec2 xy=(fract(coord*4.)-.5)*paint.xy;
-      vec3 foil=texture2D(fields,xy*vec2(4.431,3.012)+.23).rgb;
-      float dust=(1.-smoothstep(.4,.57,xy.y+.7))*(.32+.68*foil.g);
-      float satin=.951+.093*foil.r-.062*dust;
-      float flash=pow(sat(dot(normalize(view+sun),n)),31.);
+      // The clamp rails are bonded to the reverse. Only the laminate and
+      // a trace of road spray cross the printed face. Local metres keep
+      // the return from sliding as the camera moves along the pass.
+      vec2 xy=paint.xy;
+      vec3 foil=texture2D(fields,xy*vec2(4.23,1.67)+.23).rgb;
+      float dust=(1.-smoothstep(-.44,-.203,xy.y))*(.27+.73*foil.g);
+      float satin=.975+.05*foil.r-.044*dust;
+      float flash=pow(sat(dot(safeNorm(view+sun),n)),42.);
       c*=mix(1.,satin,near);
-      c+=near*(.132*sh*flash+.019*glow)*keyLight;
-      // Rivets are dimensioned in metres so they stay circular across
-      // the speed discs, narrow distance inserts and long town boards.
-      float dx=paint.x>2.?abs(xy.x)-.88:xy.x;
-      float dy=paint.y<.3?xy.y:abs(xy.y+.035*paint.y)-.173*paint.y;
-      float r=length(vec2(dx,dy));
-      float aa=clamp(fwidth(r),.001,.009);
-      float eyelet=1.-smoothstep(.007,.012+aa,r);
-      vec3 bolt=mix(vec3(.123),vec3(.568,.594,.596),1.-smoothstep(.005,.007+aa,r));
-      bolt+=vec3(.32)*smoothstep(.0001,.004,dy);
-      c=mix(c,bolt*(ambient+.285),eyelet*near);
+      c+=near*((.068+.08*damp)*sh*flash+.012*glow)*keyLight;
     }
   }else{
     vec3 R=reflect(-view,n);
-    float h=pow(max(0.,dot(n,normalize(sun+view))),82.);
+    float h=pow(sat(dot(n,safeNorm(sun+view))),82.);
     float k=paint.z;
     vec3 alloy=k<1.5?vec3(.341,.363,.393):k<2.5?vec3(.631,.662,.701):
         k<3.5?vec3(.253,.276,.297):k<4.5?vec3(.173,.186,.203):k<5.5?vec3(.483,.507,.542):vec3(.054,.059,.067);

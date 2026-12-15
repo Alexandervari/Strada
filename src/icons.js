@@ -1,4 +1,11 @@
 const paths={
+  minus:'<path d="M5 12h14"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>',
+  rear:'<path d="m3 8-1 7c0 3 19 3 20 0l-1-7c-.2-2-17.7-2-18 0ZM12 3v3M5 13l4-3m.3 4 2.8-2.1"/>',
+  duo:'<path d="M2 19v-2.5a5 5 0 0 1 5-5h1.7a5 5 0 0 1 5 5V19ZM15 12h1.8a5 5 0 0 1 5 5v2H17"/><circle cx="7.9" cy="6.4" r="3.1"/><path d="M14.4 4.5a3.1 3.1 0 1 1 .3 5.1"/>',
+  duoCopy:'<rect x="8" y="7" width="12" height="14" rx="2"/><path d="M15.5 4V3H4v13h1"/>',
+  duoKey:'<circle cx="8" cy="11" r="4.7"/><path d="M13 11h9m-6 0v3m4-3v2"/>',
+  duoShare:'<path d="M12 14V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/>',
   chequers:'<path d="M4 21V4h16v11H4"/><path d="M4 4h4v3.7H4zm8 0h4v3.7h-4zM8 7.7h4v3.6H8zm8 0h4v3.6h-4zM4 11.3h4V15H4zm8 0h4V15h-4z" fill="currentColor" stroke="none"/>',
   flag:'<path d="M5 21V4m0 1c5-5 9 4 15-1v11c-6 4-10-4-15 1"/>',
   arrow:'<path d="m9 6 6 6-6 6"/>',

@@ -157,6 +157,7 @@ export class CrashFX {
     this.motion.clear()
     this.queue.length=0
     this.rivals.length=0
+    this.burstMask=0
     this.sparks.clear();this.fragments.clear();this.parts.clear()
     this.plumes.clear();this.flares.clear()
     for(const pass of this.passes)pass.upload(0)
@@ -233,7 +234,14 @@ export class CrashFX {
     // spray of airborne debris from several seconds ago.
     for(const t of s.nearby){
       if(this.rivals.length>=2||abs(t.d-s.d)>84)break
-      if(!t.lastImpact||!t.active||this.seen.get(t)===t.lastImpact)continue
+      if(!t.active)continue
+      const mask=t.ride?.burstMask||t.tyres||0
+      if(mask&&lookup(t)){
+        const panel=this.panelFor(t,lookup(t)),burst=mask&~(panel.burstMask||0)
+        if(burst)this.traces.burst(this,panel,t,burst,false,abs(t.d-s.d)<42&&(!t.remote||t.time-t.burstAt<.32))
+        panel.burstMask=mask
+      }
+      if(!t.lastImpact||this.seen.get(t)===t.lastImpact)continue
       if(!lookup(t))continue
       this.seen.set(t,t.lastImpact)
       this.rivals.push(t)
@@ -289,7 +297,11 @@ export class CrashFX {
     if(this.traffic.size||this.parked.size)this.trackTraffic(s,trafficLookup)
     if(this.player.wave.w)this.player.advance(dt)
     if(this.traffic.size)for(const {panels} of this.traffic.values())if(panels.wave.w)panels.advance(dt)
-    if(s.competing&&s.race&&s.nearby?.length&&trafficLookup&&dt>0)this.readRivals(s,trafficLookup)
+    if((s.competing&&s.race||s.pair)&&s.nearby?.length&&trafficLookup&&dt>0)this.readRivals(s,trafficLookup)
+    const mask=s.ride?.burstMask||0
+    const blown=mask&~this.burstMask
+    this.burstMask=mask
+    if(blown)this.traces.burst(this,this.player,s,blown)
     const scraping=s.scrape>.069&&s.contact?.scrape&&abs(s.vel)>2.35
     if(!(this.root.visible||this.queue.length||this.rivals.length||scraping||this.traces.sources.size))return
     this.wet=clamp(.71*(s.rain||0)+.35*(s.ride?.water||0),0,1)
@@ -463,12 +475,15 @@ export class CrashFX {
       a.chip.ready=.047
       a.chip.left=material===black?0:transparent?1:2
       const large=!transparent&&!rubber&&r()<.126*strength
-      const scale=cover?clamp(Math.sqrt(cover.area/count)*(.41+.41*r()),.007,.043):
+      // Portions of torn tread are long folded ribbons. Their actual
+      // outline also drives the road impact and secondary bounces.
+      const strip=e.casing&&rubber&&i<3
+      const scale=strip?.027+.024*r():cover?clamp(Math.sqrt(cover.area/count)*(.41+.41*r()),.007,.043):
         rubber?.011+.012*r():(.3+.7*strength)*(large?.069+r()*.066:window?.009+.016*r():.012+.041*r()**1.67)
       const spread=1.86+strength*4.85
       a.width=scale
-      a.length=scale*(rubber?1.4+r()*1.37:large?.231+r()*.682:.233+r()*1.246)
-      a.bend=rubber?2.54:transparent?.184:large?1.59:.573+r()*.846
+      a.length=scale*(strip?2.45+r()*1.95:rubber?1.4+r()*1.37:large?.231+r()*.682:.233+r()*1.246)
+      a.bend=strip?3.98:rubber?2.54:transparent?.184:large?1.59:.573+r()*.846
       const cut=transparent?.496+.502*r():rubber?0:.253*r()
       shapeChip(a,cut,transparent?0:(1-cut)*(large?.57+.43*r():r()))
       a.finish=rubber?.057:transparent?.98:.135+.51*r()
@@ -482,14 +497,14 @@ export class CrashFX {
       a.p.addScaledVector(u,(r()-.5)*(cover?.047:window?.182:rubber?.044:.32))
       // Larger panels keep more of their parent body's momentum. Chips
       // catch drag sooner and spread across the two vehicles' slip cone.
-      const carry=rubber?.053+.196*r():large?.56+.28*r():.212+.39*r()
+      const carry=strip?.33+.49*r():rubber?.053+.196*r():large?.56+.28*r():.212+.39*r()
       const alongV=slip*carry+otherSlip*(1-carry)*.57
       const acrossV=normalCarry*(large?.87:.43+r()*.431)
       a.v.copy(along).multiplyScalar(alongV+(r()-.5)*2.56*spread)
       a.v.addScaledVector(n,acrossV+(r()-.41)*spread).addScaledVector(u,(r()-.08)*spread+carry*e.lift)
       a.gravity=9.81
       a.drag=large?.37:.64+r()*.63
-      a.elastic=(transparent?.415:.242)+r()*.125
+      a.elastic=(strip?.09:transparent?.415:.242)+r()*.125
       a.friction=(transparent?.39:material===black?.612:.48)*(1-.258*this.wet)
       a.ground.rails=this.rails
       release(a,d)

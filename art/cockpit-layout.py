@@ -16,8 +16,9 @@ def layout_source():
     hint='Run node tools/cockpit-layout.mjs to prepare the current instrument sample.'
     assert path.is_file(),hint
     data=json.loads(path.read_text(encoding='utf-8'))
-    assert data['version']==1 and len(data['cars'])==3 and len(data['tiles'])>=51,hint
-    assert data['digest']==hashlib.sha256((ROOT/'src'/'cockpit-dials.js').read_bytes()).hexdigest(),hint
+    assert data['version']==2 and len(data['cars'])==3 and len(data['tiles'])>=53,hint
+    source=b''.join((ROOT/'src'/name).read_bytes() for name in ('cockpit-dials.js','instrument-type.js'))
+    assert data['digest']==hashlib.sha256(source).hexdigest(),hint
     return data
 
 def ink(tone):
@@ -55,13 +56,10 @@ _type_paths={}
 _type_layer={}
 _type_samples=[]
 
-def read_type_paths():
-    """Read our M/L/C/Z centreline drawings as data. Never evaluate script."""
-    source=(ROOT/'src'/'instrument-type.js').read_text(encoding='utf-8')
-    table=source.split('const drawings={',1)[1].split('\n}',1)[0]
-    rule=r"""(?:([A-Z0-9])|'(.)'|"(.)"):\[(\d+),'([^']*)'\]"""
-    for alpha,single,double,width,commands in re.findall(rule,table):
-        key=alpha or single or double
+def read_type_paths(family,drawings):
+    """Rebuild the M/L/C/Z drawing tables emitted by the game."""
+    paths=_type_paths[family]={}
+    for key,(width,commands) in drawings.items():
         contours=[]
         it=iter(re.findall(r'[MLCZ]|-?(?:\d+(?:\.\d*)?|\.\d+)',commands))
         def point():return (float(next(it)),float(next(it)))
@@ -82,31 +80,19 @@ def read_type_paths():
                 b=tuple(mix(p,q,2/3) for p,q in zip(previous,end))
             contour[1].append((a,b,end))
             previous=end
-        _type_paths[key]=(int(width),contours)
-    assert set('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ %°×').issubset(_type_paths)
+        paths[key]=(width,contours)
+    assert set('0123456789').issubset(paths)
+    if family=='standard':
+        assert set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz %°×').issubset(paths)
 
-def type_origin(panel,x,sx,sy,limit,italic,align,body,weight):
-    # The recorder keeps nominal type in pixels. Reapply the same cap height,
-    # tracking and width fitting as instrument-type.js, in the panel's axes.
-    race=italic and panel.w==960
-    wide=(panel.w==96 and panel.tile<4 or panel.w==512 and round(sy) in (19,20,25)
-          or panel.w==960 and (body=='LOAD' or abs(x-616)<.001))
-    pitch=46 if wide else 22 if race else 30 if sy<24 else 26
-    cap=(.718 if race else .699)/100
-    shear=.151 if italic else 0.
-    stroke=8.5+(weight-400)*.017+(1 if sy<20 else 0)
-    advance=sum(_type_paths[c][0] for c in body)+pitch*(len(body)-1)
-    origin=-advance*.5 if align=='center' else -advance-.5*stroke if align=='right' else .5*stroke
-    breadth=min(cap*sx,limit/(advance+stroke+shear*100))
-    size=panel.X.length*breadth,panel.Y.length*cap*sy
-    return origin,pitch,shear,stroke,size
-
-def engraved_label(panel,annotation,x,sx,sy,limit,italic,align,body,weight):
+def engraved_label(panel,annotation,sx,sy,body,weight,style):
     # A separate, editable layer of actual game outlines, with the nominal
     # FONT copies kept in the source collection for fast authoring changes.
-    body=body.upper().replace('−','-').replace('–','-').replace('’',"'")
-    if not body.strip() or any(c not in _type_paths for c in body):return
-    origin,pitch,shear,stroke,size=type_origin(panel,x,sx,sy,limit,italic,align,body,weight)
+    body=body.replace('−','-').replace('–','-').replace('’',"'")
+    if not body.strip():return
+    paths=_type_paths[style['family']]
+    origin,pitch,shear,stroke=(style[k] for k in ('origin','tracking','shear','stroke'))
+    size=panel.X.length*style['width']*sx,panel.Y.length*style['height']*sy
     shape=bpy.data.curves.new('Officina | '+body,'CURVE')
     shape.dimensions='3D'
     shape.twist_mode='Z_UP'
@@ -119,7 +105,7 @@ def engraved_label(panel,annotation,x,sx,sy,limit,italic,align,body,weight):
         height=50.-p[1]
         return (origin+p[0]+height*shear,height,0.)
     for c in body:
-        advance,contours=_type_paths[c]
+        advance,contours=paths[c] if c in paths else _type_paths['standard'][c]
         for start,segments,closed in contours:
             spline=shape.splines.new('BEZIER')
             n=len(segments)+(0 if closed else 1)
@@ -136,6 +122,7 @@ def engraved_label(panel,annotation,x,sx,sy,limit,italic,align,body,weight):
     ob=bpy.data.objects.new(shape.name,shape)
     _type_layer[panel.coll.name].objects.link(ob)
     ob['label']=body
+    ob['cut']=style['family']
     ob['weight']=weight
     ob.parent=panel.parent
     ob.rotation_mode='QUATERNION'
@@ -200,7 +187,7 @@ class Enamel:
         rx,ry=-dy*width*.5/d,dx*width*.5/d
         self.path([(x+rx,y+ry),(u+rx,v+ry),(u-rx,v-ry),(x-rx,y-ry)],tone)
 
-    def label(self,tone,x,y,body,sx,sy,align,limit,italic,weight=500):
+    def label(self,tone,x,y,body,sx,sy,align,limit,italic,weight,style):
         body=''.join(icons.get(c,c) for c in body)
         name='Type | '+body
         txt=bpy.data.curves.new(name,'FONT')
@@ -219,7 +206,7 @@ class Enamel:
         ob.rotation_quaternion=Matrix((self.right.normalized(),self.up.normalized(),self.axis)).transposed().to_quaternion()
         ob.scale=(self.X.length*sx*1.07,self.Y.length*sy*1.07,.0001)
         _fitted.append((ob,self.X.length*limit))
-        engraved_label(self,ob,x,sx,sy,limit,italic,align,body,weight)
+        engraved_label(self,ob,sx,sy,body,weight,style)
 
     def commands(self,cmds,tint=None):
         for i,(tone,width,k,x,y,*args) in enumerate(cmds):
@@ -321,7 +308,7 @@ def pose_needle(me,verts,role,index,sample):
         p.co+=V((cos(a)*u+sin(a)*v-u,0,0))+up*(-sin(a)*u+cos(a)*v-v)
 
 def studio_instruments(data):
-    read_type_paths()
+    for family,drawings in data['glyphs'].items():read_type_paths(family,drawings)
     for index,group in enumerate(store):
         sample=data['cars'][index]
         coll=bpy.data.collections.new('Instruments | '+NAMES[index])

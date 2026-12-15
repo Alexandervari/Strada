@@ -1,4 +1,4 @@
-import {signAt} from './sign-sites.js'
+import {signAt,signPocket} from './sign-sites.js'
 import {roadPoint,bridges,tunnels,towns,ranges,curve,random} from './route.js'
 
 // Late snow above the tree line. Compute the boundary in fixed world
@@ -45,8 +45,12 @@ export function markers(batch,d){
   const orange=[.89,.217,.036],black=[.082,.071,.061],white=[.867,.868,.826],metal=[.381,.389,.405]
   const rng=random(d+3741)
   for(const s of [-1,1]){
-    const center=roadPoint(d,s*(s===1?4.803:4.963))
     const lean=(rng()-.5)*.043
+    const l=s*(s===1?4.803:4.963)
+    // On the tightest switchback the inside pole can cover a warning
+    // nearly twenty metres ahead. Keep its opposite marker in place.
+    if(signPocket(d,l,0,.025))continue
+    const center=roadPoint(d,l)
     const bands=[[-.331,.039],[.213,.039,black],[.23,.035,metal],[.27,.035,metal],[.296,.023,black],
       [.947,.023,orange],[1.17,.023,white],[1.417,.023,orange],[1.504,.023,white],[1.746,.023,orange],
       [1.759,.025,black],[1.787,.025,black],[1.802,.004,black]]

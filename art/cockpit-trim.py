@@ -50,8 +50,8 @@ def turbine(x,y,z,azimuth,decks=True):
         # vary from spindle to outer throat, rather than a radial wire grille.
         for t in arc(7)[:-1]:
             rows=[]
-            profile=[(.0,.00191,STEM),(.0,.00081,TITANIUM),(.033,-.00039,BRUSHED),
-                     (.092,-.00096,TITANIUM),(.201,-.00131,STEM),(.408,-.00156,STEM),
+            profile=[(.0,.00191,STEM),(.0,.00081,TITANIUM),(.033,-.00039,GLINT),
+                     (.092,-.00096,BRUSHED),(.201,-.00131,TITANIUM),(.408,-.00156,STEM),
                      (.772,-.00074,BLACK),(.991,.00018,BLACK),(1.,.00144,DUCT),
                      (.621,.00237,DUCT),(.234,.00283,BLACK)]
             for r in (.009,.015,.022,.031,.039,.045,.049):
@@ -132,7 +132,7 @@ def corsa_shelf():
                   (.011,-.01,BLACK),(.021,-.021,BLACK)]
         points=[mix(-.122,.731,j/21) for j in range(22)]
         rows=[[rail(x,d,h) for x in points] for d,h,k in sections]
-        grid(rows,lambda j,i:sections[j][2])
+        grid(rows,lambda j,i:sections[j][2],chart=upholstery(rows))
         # Long recessed rib under the passenger vent. The larger rectangular
         # slot suggests the air path behind its individually rolled blades.
         with transform(local((.416,.447,.753),(-.224,0,-.193))):
@@ -188,7 +188,7 @@ def falco_spine():
         for s in (-1,1):
             rows=[[shoulder(s,x,y,z,dx,dy) for dx,dy in shape] for x,y,z in cat(points,2)]
             grid(rows,lambda j,i:(SUEDE,SUEDE,SUEDE,CARBON,CARBON,TITANIUM,TITANIUM,
-                 BLACK_ICE,BLACK,BLACK,BLACK)[i],rev=s>0)
+                 BLACK_ICE,BLACK,BLACK,BLACK)[i],rev=s>0,chart=upholstery(rows))
         # The dark rear shell closes the gap between the centre outlet,
         # navigation carrier and the top of the instrument deck.
         with transform(local((.102+NAV_SHIFT,.593,.814),(-.224,0,-.204))):
@@ -215,11 +215,12 @@ def switchgear(z):
                                -.0012,.0027,.00053,k)
                 plate(0,-.001,.001,.025,.032,.006,.003,.0014,BLACK,2)
                 with transform(local((0,-.009,-.007),(.26,0,0))):
+                    cap=OXBLOOD if i==2 else BRUSHED
                     turned(0,0,0,[(.011,.004,BLACK),(.011,-.0038,KNURL),
-                        (.0107,-.0052,TITANIUM),(.00983,-.00644,BRUSHED),
-                        (.00831,-.00697,STEM),(.0074,-.00716,STEM)],16,.617,.38,True)
+                        (.0107,-.0052,GLINT),(.00983,-.00644,cap),
+                        (.00831,-.00697,cap),(.0074,-.00716,cap)],16,.617,.38,True)
                     tube([(-.004,-.00732,0),(.004,-.00732,0)],.00043,BLACK_ICE,5)
-                stamp(0,-.00421,.008,.0144,.0086,33+i)
+                stamp(0,-.00421,.008,.0162,.00975,33+i)
             else:
                 # Soft radius on the upper edge gives a narrow line of
                 # reflected light, even when the lower switch body is dark.
@@ -231,7 +232,7 @@ def switchgear(z):
                      lambda j,i:((GLINT if j<4 else TITANIUM) if i in (0,6) else
                                  ALLOY if i in (1,5) else BLACK_ICE if i in (2,4) else
                                  STEM if j in (3,4,5) else TITANIUM))
-                stamp(0,-.0124,-.002,.0159,.00894,33+i)
+                stamp(0,-.0124,-.002,.0174,.00965,33+i)
                 tube([(-.008,-.0113,.008),(.008,-.0113,.008)],.00055,GLINT,5)
                 if i==2:
                     tube([(-.005,-.0115,.0068),(.005,-.0115,.0068)],.00081,OXBLOOD,5)
@@ -245,6 +246,9 @@ def pull_switches():
             turned(0,.0,.011,[(.0074,.003,BLACK),(.0074,-.0018,ALLOY),(.0061,-.0027,
                    GLINT),(.0053,-.0024,BLACK_ICE),(.0045,-.0017,BLACK)],16)
             uvface(0,-.0028,.011,.009,.0088,(ABS_LAMP,TC_LAMP,BRAKE_LAMP,RAIN_LAMP,LIGHT_GUIDE)[i],.0042,3)
+            # Screen-printed enamel sits directly on the veneer, next to
+            # its own telltale, clear of the throw of the lever below.
+            stamp(-.0208,-.00003,.011,(.016,.013,.022,.018,.012)[i],.0096,(39,40,41,42,6)[i])
             z=-.0078
             turned(0,0,z,[(.009,.004,BLACK_ICE),(.009,-.001,ALLOY),(.0081,-.0021,GLINT),
                    (.006,-.0025,BRASS),(.005,-.0022,BLACK)],8,cap=True)
@@ -297,7 +301,11 @@ def strale_furniture():
             for x,depth,scale in samples:
                 t=smooth((x-.15)/.395)
                 rows.append([(x,y+depth+.005*t*(z/.075)**2,z*scale+.003*t) for y,z,k in cross])
-            grid(rows,lambda j,i:cross[i][2],True,caps=True)
+            length=along([row[11] for row in rows])
+            # The veneer tapers across the glove box. Keep its grain level
+            # with the lower edge of the switch box through the full bend.
+            grid(rows,lambda j,i:cross[i][2],True,caps=True,
+                 chart=lambda i,j:(length[j],rows[j][i%len(cross)][2]))
             for s in (-1,1):
                 screw(.144*s,-.0032,.047)
                 screw(.144*s,-.0032,-.047)

@@ -634,3 +634,23 @@ test('Photo starts inside the selected car, protects an exposure and restores th
   assert.equal(a.prefs.camera,4)
   assert.equal(a.game.camIndex,4)
 })
+
+test('The puncture indicator locates all four corners, separates the warning from the action and clears after repair',()=>{
+  const a=app(),h=a.hud,s=a.state
+  s.tyreDamage[0]=1;s.tyreDamage[2]=.58;s.ride.burstMask=1
+  s.ride.wheels[0].burst=true;s.ride.wheels[0].pressure=0
+  h.update(s,330,60)
+  const button=by('signal')
+  assert.equal(button.hidden,false)
+  assert.equal(button.querySelectorAll('svg.axle rect').length,4)
+  assert.equal(button.querySelector('b').textContent,'Front left tyre burst')
+  assert.match(button.getAttribute('aria-label'),/to repair/)
+  s.ride.wheels[3].burst=true;s.ride.burstMask=9
+  h.update(s,355,60)
+  assert.equal(button.querySelector('b').textContent,'2 tyres burst')
+  assert.equal(button.querySelectorAll('rect[fill="#ff6246"]').length,2)
+  s.recover()
+  h.update(s,426,60)
+  assert.equal(button.hidden,true)
+  assert.equal(button.hasAttribute('aria-label'),false)
+})

@@ -89,7 +89,11 @@ export function mechanicalDamage(s,id,point,dv){
   const tyres=s.tyreDamage??=[0,0,0,0]
   for(let i=x>0?1:0;i<4;i+=2){
     const axle=s.ride?.wheels[i].z??(i<2?-1.24:1.36)
-    const proximity=1-smooth(.22,1.61,abs(z-axle))
+    // The solver touches a bumper corner before the tyre. As the end
+    // structure collapses it drives the liner into the near shoulder.
+    // Door hits and a small nudge have no longitudinal crush travel.
+    const crush=Math.sign(z)===Math.sign(axle)?.67*smooth(5.2,12.25,dv)*smooth(.56,1.58,abs(z)):0
+    const proximity=1-smooth(.22,1.61,abs(z-axle)-crush)
     // No failure at the opposite axle from a localized wheel-arch hit.
     const hit=clamp(corner*severity*1.154*proximity,0,1)
     tyres[i]+=(1-tyres[i])*hit
@@ -216,6 +220,13 @@ function solve(a,b,{nx,ny,depth,x,y},railSide,rails,station){
   const dx=b?nx*depth*.5:0,dy=b?ny*depth*.5:0
   const {point,normal}=local(a,x+dx,y+dy,nx,ny)
   const other=b?local(b,bx-dx,by-dy,-nx,-ny):null
+  if(b?.s.remote&&s.pair?.host){
+    // Solve the pair once in the host's clock. Carry the reaction impulse
+    // in the other car's body frame so the guest can apply it after a turn.
+    s.pair.strike(b.s,other,point,normal,
+      (b.c*jx+b.r*jy)*mb,(-b.r*jx+b.c*jy)*mb,
+      impulse,friction,speedTangent,closing,max(0,energyBefore-kinetic(a)-kinetic(b)))
+  }
   const side=railSide||(abs(normal[0])>.34?sign(normal[0]):sign(point[0])||1)
   const energyJ=max(0,energyBefore-kinetic(a)-(b?kinetic(b):0))
   s.notifyContact({
@@ -223,6 +234,22 @@ function solve(a,b,{nx,ny,depth,x,y},railSide,rails,station){
     energyJ,normalImpulse:impulse,tangentImpulse:friction,slipSpeed:speedTangent,
     speed,deltaV,other:b?b.s:null,otherPoint:other?.point||null,
     otherNormal:other?.normal||null,otherDeltaV,scrape,closing,
+    critical:deltaV>=WRECK_DELTA_V&&!s.wrecked
+  })
+}
+
+export function receiveReaction(s,t,hit){
+  const [,,u,v,x,z,nx,nz,ox,oz,onx,onz,normalImpulse,tangentImpulse,slipSpeed,closing,energyJ]=hit
+  const p=proxy(s,true),speed=s.vel
+  apply(p,-p.c*z-p.r*x,-p.r*z+p.c*x,(p.c*u-p.r*v)/p.im,(p.r*u+p.c*v)/p.im)
+  const side=abs(nx)>.34?sign(nx):sign(x)||1
+  const deltaV=hypot(u,v)
+  const scrape=abs(slipSpeed)>3.26&&closing<.365*abs(slipSpeed)
+  if(scrape)s.scrape=max(s.scrape,clamp(abs(slipSpeed)*.046,0,1))
+  s.notifyContact({
+    force:clamp(.065+deltaV/12.3,.065,1),side,traffic:true,point:[x,.549,z],normal:[nx,0,nz],
+    speed,deltaV,energyJ,normalImpulse,tangentImpulse,slipSpeed,closing,scrape,other:t,
+    otherPoint:[ox,.549,oz],otherNormal:[onx,0,onz],otherDeltaV:deltaV*lineup[s.carId].weight/lineup[t.id].weight,
     critical:deltaV>=WRECK_DELTA_V&&!s.wrecked
   })
 }

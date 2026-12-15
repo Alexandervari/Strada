@@ -42,8 +42,8 @@ def door_skin(s):
           .321,.403,.499,.57,.642,.735)
     def edge(x,z):
         return [door_point(s,x,y,z) for y in path]
-    grid([[door_point(s,x,y,z) for x,z,_ in shape] for y in path],
-         lambda j,i:shape[i][2],rev=s<0)
+    rows=[[door_point(s,x,y,z) for x,z,_ in shape] for y in path]
+    grid(rows,lambda j,i:shape[i][2],rev=s<0,chart=upholstery(rows,True))
     # Hairline shadow under the soft shoulder, flush metal lower return.
     tube(edge(.686,.765),.00082,BLACK,5,axis=(1,0,0))
     tube(edge(.69,.664),.00067,TITANIUM if track else BRASS,5,axis=(1,0,0))
@@ -78,7 +78,7 @@ def door_handhold(s):
         return door_point(s,mix(x,.701,taper),y,z+lift)
     rows=[[fold(x,y,z) for x,z,k in section] for y in
           (-.608,-.524,-.467,-.421,-.378,-.308,-.17,-.017,.087,.134,.172,.208,.242,.266,.295,.316)]
-    grid(rows,lambda j,i:section[i][2],rev=s>0)
+    grid(rows,lambda j,i:section[i][2],rev=s>0,chart=upholstery(rows,True))
     # A soft curved hand opening. Width grows toward both captive sockets.
     if vintage:
         near=[(.65,.069,.551),(.621,.078,.561),(.612,.093,.575),(.613,.13,.61),
@@ -110,7 +110,11 @@ def door_handhold(s):
             curve.append((s*x,y,z))
         loft.append(curve)
     web=VENEER if vintage else CARBON if track else BLACK_ICE
-    grid(loft,lambda j,i:metal if i in (3,12) else web if i<3 or i>12 else wrap,True,rev=s<0)
+    length=along(route)
+    section=loft[len(loft)//2]
+    around=along(section+[section[0]])
+    grid(loft,lambda j,i:metal if i in (3,12) else web if i<3 or i>12 else wrap,
+         True,rev=s<0,chart=lambda i,j:(length[j],around[i]))
     with transform(local((s*.641,.071,.556),(-pi/2,0,0))):
         plate(.0,.001,.0,.074,.053,.011,.014,.0038,BLACK_ICE,2)
         rib(.0,-.0046,.0,.07,.049,.004,.012,.00168,metal,2)
@@ -350,7 +354,8 @@ def tunnel_bridge():
     # station = X centre, Y centre, top, radius, yaw tangent
     path=[(.0,-.718,.413,.085,0.),(.0,-.617,.43,.089,0.),
           (.0,-.27,.438,.095,0.),(.0,-.003,.445,.096,0.),
-          (.0,.128,.447,.096,0.),(.0,.288,.447,.096,0.),(.003,.319,.448,.097,.022)]
+          (.0,.128,.447,.096,0.),(.0,.164,.447,.096,0.),(.0,.195,.447,.096,0.),
+          (.0,.236,.447,.096,0.),(.0,.288,.447,.096,0.),(.003,.319,.448,.097,.022)]
     if track:
         path.extend([(.012,.335,.455,.101,.063),(.033,.351,.472,.106,.114),
                      (.069,.367,.494,.115,.152),(.107,.388,.519,.124,.184),
@@ -370,7 +375,8 @@ def tunnel_bridge():
                      (.126,.48,.653,.139,.246)])
     # Centre insert, reveal, machined lip, warm edge light, padded grab roll.
     # Roll section turns toward the driver as it climbs the centre stack.
-    half=[(.0,0.,trim),(.786,.0,trim),(.848,.0,BLACK),(.867,.0032,BLACK),
+    half=[(.0,0.,trim),(.244,0.,trim),(.509,0.,trim),(.672,0.,trim),
+          (.786,.0,trim),(.848,.0,BLACK),(.867,.0032,BLACK),
           (.89,.0032,line),(.898,-.00054,GLINT),(.915,-.00076,TITANIUM),
           (.927,.0003,case),(.952,.002,BLACK_ICE if track else LIGHT_GUIDE),(.956,-.0003,BLACK),
           (.973,-.0012,cap),(.997,-.0046,cap),(1.044,-.0079,cap),
@@ -384,6 +390,7 @@ def tunnel_bridge():
         vy,vz=(d-c).normalized()
         curve=[(x+u*w,y-u*w*alpha+v*vz,z-v*vy) for u,v,m in half]
         right.append(curve)
+    length=along([p[:3] for p in path])
     for s in (-1,1):
         def reflect(index,p):
             x,y,z,w,alpha=path[index]
@@ -402,7 +409,9 @@ def tunnel_bridge():
                                     (.211,-.00048),(.397,.001),(.712,.003),(.967,.004),(1.,.008))])
             rows.append(row)
         materials=[m for u,v,m in half]+[flank,BLACK,flank,flank,flank,STEM,NUBUCK]
-        grid(rows,lambda j,i:materials[i],rev=s<0)
+        cross=[along(row) for row in rows]
+        grid(rows,lambda j,i:materials[i],rev=s<0,
+             chart=lambda i,j:(s*cross[j][i],length[j]))
     # The forward face is buried behind the dash and folds back around the
     # heater unit. Bridge the space at ankle height as well.
     grid([[(x,y,h) for x,y in ((-.137,.448),(-.143,.555),(-.137,.714),
@@ -446,11 +455,11 @@ def ramp_insert():
                 turned(x,-.007,-.002,[(.012,.003,STEM),(.011,-.0017,BRUSHED),
                        (.009,-.0028,TITANIUM),(.007,-.0029,BLACK)],12,cap=True)
                 with transform(local((x,-.009,-.002),(.415 if i!=0 else -.42,0,0))):
+                    tip=OXBLOOD if i==0 else BRUSHED
                     turned(0,0,0,[(.004,.003,TITANIUM),(.0032,-.01,ALLOY),
-                           (.0036,-.012,STEM),(.0045,-.018,STEM),
-                           (.0038,-.021,TITANIUM)],12,cap=True)
-                tube([(x-.004,-.0074,.021),(x+.004,-.0074,.021)],
-                     .00096,LIGHT_GUIDE if i==0 else TITANIUM,5)
+                           (.0036,-.012,GLINT),(.0048,-.014,tip),(.0048,-.019,tip),
+                           (.0038,-.021,tip)],12,cap=True)
+                stamp(x,-.00732,.0199,.0197,.0088,(9,10,6)[i+1])
         return
     if vintage:
         # Period cassette fascia, spring-loaded flap and five piano key
@@ -465,8 +474,7 @@ def ramp_insert():
             for j in range(-2,3):
                 x=j*.018
                 plate(x,-.0121,-.013,.0165,.014,.011,.002,.0012,STEM,1)
-                tube([(x-.0049,-.0179,-.01),(x+.0049,-.0179,-.01)],.00074,
-                     LIGHT_GUIDE if j==0 else BRUSHED,4)
+                selector_glyph(str(j+3),x,-.0181,-.013,.0077,.00054)
             for signum in (-1,1):
                 x=.065*signum
                 turned(x,-.009,0,[(.015,.002,BRASS),(.014,-.002,BLACK),
@@ -546,7 +554,7 @@ def strale_selector():
                (.022,-.137,VENEER),(.0254,-.143,VENEER),(.0274,-.15,VENEER),
                (.0279,-.156,BRASS),(.0278,-.1578,VENEER),(.0273,-.163,VENEER),
                (.0248,-.169,VENEER),(.0206,-.174,VENEER),(.017,-.1763,ALLOY),
-               (.014,-.1779,BRASS),(.013,-.1786,BLACK_ICE)],24,cap=True)
+               (.014,-.1779,BRASS),(.013,-.1786,BLACK_ICE)],48,cap=True)
         crest(0,-.17881,0,.0092)
 
 def auto_selector():
@@ -557,7 +565,7 @@ def auto_selector():
     turned(0,0,0,[(w+.005,.008,GRAIN),(w+.005,-.001,BLACK_ICE),
             (w+.003,-.0037,BRUSHED),(w,-.004,GLINT),(w-.0016,-.0039,TITANIUM),
             (w-.005,-.0031,BLACK),(w-.008,-.0037,CARBON if track else BLACK_ICE)],
-           24,.935,power,True)
+           32,.935,power,True)
     plate(0,-.004,0,.049,.091,.005,.021,.0014,BLACK,3)
     rib(0,-.0068,0,.046,.088,.004,.02,.002,TITANIUM,3)
     # The driver's eye looks across the left impact guard on the racer.
@@ -591,7 +599,7 @@ def auto_selector():
                   (.034,.017,CARBON),(.035,.011,CARBON),(.036,.004,CARBON),
                   (.0356,.001,TITANIUM),(.0347,-.0017,BRUSHED),(.034,-.0026,STEM),
                   (.033,-.0038,SUEDE),(.0316,-.0068,SUEDE),(.029,-.0093,SUEDE),
-                  (.024,-.0103,SUEDE),(.017,-.01081,SUEDE)],28,.577,.53,True)
+                  (.024,-.0103,SUEDE),(.017,-.01081,SUEDE)],36,.577,.53,True)
             tube([(-.012,-.12812,-.016),(.012,-.12812,-.016)],.00093,OXBLOOD,6)
     else:
         # The selector has a cast satin surround, rolled grip and glazed
@@ -606,15 +614,18 @@ def auto_selector():
                    (.024,-.1229,-.003,.0306,PIANO)]
             # Front slope raises the far edge of the handle.
             rows=[[(w*sp(cos(a),.741),y-.305*h*sp(sin(a),.746),z+h*sp(sin(a),.746))
-                   for a in arc(24)[:-1]] for w,y,z,h,k in specs]
-            grid(rows,lambda j,i:specs[j][4] if j!=2 or i not in (0,11,12,23)
+                   for a in arc(36)[:-1]] for w,y,z,h,k in specs]
+            grid(rows,lambda j,i:specs[j][4] if j!=2 or i not in (0,17,18,35)
                  else BRUSHED,True,caps=True)
             with transform(local((0,-.1234,-.003),(.296,0,0))):
                 crest(0,-.0003,0,.0098)
             plate(-.028,-.103,-.004,.008,.033,.019,.004,.0015,TITANIUM,2)
-        for z in (-.031,0,.031):
-            plate(.041,-.0047,z,.014,.019,.004,.003,.001,STEM,1)
-            tube([(.037,-.0071,z),(.045,-.0071,z)],.00083,GLINT,4)
+        # Manual override keys sit flush within three separate dark wells.
+        for z,tile in ((-.031,14),(0,11),(.031,13)):
+            plate(.041,-.0042,z,.0178,.0234,.0032,.004,.00105,BLACK,2)
+            plate(.041,-.0056,z,.014,.0189,.004,.003,.001,TITANIUM,2)
+            plate(.041,-.0072,z,.0133,.0176,.0023,.003,.00074,STEM,2)
+            stamp(.041,-.00864,z,.0104,.0106,tile)
 
 def centre_controls():
     # A hand falls naturally onto this bank just ahead of the arm pad.
@@ -739,7 +750,12 @@ def seat_front(s):
                 roll=.0037*math.sin(1.73*u)*math.sin(j*.39)*cut
                 row.append(V((.355*s+signum*u*w,y+ny*ramp+nz*roll,z+nz*ramp-ny*roll)))
             rows.append(row)
-        grid(rows,lambda j,i:section[i][2],rev=signum>0)
+        # Both halves meet at the cushion centre. Follow the actual arc
+        # over the thigh bolster, including the deep groove at its foot.
+        height=along([row[0] for row in rows])
+        cross=[along(row) for row in rows]
+        grid(rows,lambda j,i:section[i][2],rev=signum>0,
+             chart=lambda i,j:(signum*cross[j][i],height[j]))
     # Seat pan sweeps upward around the outer corners.
     plate(.355*s,-.109,.194,.392,.074,.609,.026,.011,STEM,2)
     # Recessed red release key in the inboard belt receiver.

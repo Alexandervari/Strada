@@ -40,6 +40,7 @@ function stream(s,start){
 export function resetTraffic(s,start){
   s.race=null
   if(s.competing)resetRace(s)
+  else if(s.pair){s.traffic=[];s.streaming=false}
   else stream(s,start)
   s.nearby=[]
   s.nextPlan=0
@@ -257,6 +258,14 @@ export function updateTraffic(s,dt){
   if(s.competing)return stepRace(s,dt)
   const near=s.nearby
   near.length=0
+  if(s.pair){
+    const t=s.pair.peer
+    s.pair.step(s,dt)
+    s.traffic[0]=t
+    s.traffic.length=1
+    if(t.active&&abs(t.d-s.d)<570)near.push(t)
+    return
+  }
   if(!s.trafficEnabled||s.racing){
     if(s.traffic.length){
       for(const t of s.traffic)t.active=false

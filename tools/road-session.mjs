@@ -765,6 +765,58 @@ try{
     result.events=await page.evaluate(()=>events)
     console.log('Longest frames',result.events.slice().sort((a,b)=>b.ms-a.ms).slice(0,3))
     assert(result.shots.contact.damage>0)
+  }else if(scenario==='tyres'){
+    const view={azimuth:1.28,radius:5.2,height:.58,pitch:.158,fov:33}
+    for(const id of [0,1,2]){
+      await setup({d:100,car:id,weather:1,sky:0})
+      const status=await page.evaluate(async({view})=>{
+        Object.assign(state,{vel:42,yaw:.28,l:3.79,sideVel:14,started:true,runTime:2,time:2})
+        for(let i=0;i<42&&!state.ride.burstMask;i++)state.tick()
+        await freezeShot(1,view)
+        for(let i=0;i<9;i++)state.tick()
+        await freezeShot(3,view)
+        app.hud.update(state,performance.now(),0)
+        return {mask:state.ride.burstMask,particles:game.crashes.fragments.active.length,
+          delta:state.contact?.deltaV,fold:[...game.car.params.tyreFold.value],text:document.querySelector('#signal').textContent}
+      },{view})
+      console.log('Sidewall',id,status)
+      assert.ok(status.mask&&status.fold.some(v=>v>.005)&&status.particles)
+      await shot('release-'+id)
+      await page.evaluate(async()=>{
+        for(let j=0;j<7;j++){
+          for(let i=0;i<9;i++)state.tick()
+          await freezeShot(1)
+        }
+        app.hud.update(state,performance.now(),0)
+        await freezeShot(3)
+      })
+      await shot('road-'+id)
+      await page.evaluate(async()=>{
+        app.hud.root.hidden=true
+        // Inspect the damaged right side in the open lane after the real
+        // contact. This keeps the diagnostic lens outside the guardrail.
+        const pose={l:state.l,yaw:state.yaw}
+        state.l=-1.52;state.yaw=0
+        await freezeShot(5,{azimuth:-2.06,radius:4.87,height:.59,pitch:.082,fov:35})
+        Object.assign(state,pose)
+      })
+      await shot('wheel-'+id)
+      await page.evaluate(async()=>{
+        const pose={l:state.l,yaw:state.yaw}
+        state.l=-1.82;state.yaw=0
+        await freezeShot(5,{azimuth:-1.55,radius:4.41,height:.44,pitch:.044,fov:25,shift:-.275})
+        Object.assign(state,pose)
+      })
+      await shot('casing-'+id)
+      const repaired=await page.evaluate(async()=>{
+        state.recover()
+        app.hud.root.hidden=false
+        app.hud.update(state,performance.now(),0)
+        await freezeShot(2)
+        return [state.ride.burstMask,...game.car.params.tyreFold.value,Number(!document.getElementById('signal').hidden)]
+      })
+      assert.ok(repaired.every(v=>v===0))
+    }
   }else if(scenario==='crash'){
     await setup({d:3443,car:1})
     await page.evaluate(async()=>{
@@ -817,7 +869,11 @@ try{
       const scroller=page.locator('.settings nav')
       assert(await scroller.isVisible())
       await scroller.evaluate(n=>{n.scrollTop=n.scrollHeight})
-      assert(await scroller.evaluate(n=>n.scrollTop>0))
+      assert(await scroller.evaluate(n=>n.scrollHeight-n.clientHeight-n.scrollTop<=1))
+      await page.locator('[data-action="tab-4"]').tap()
+      assert(await page.locator('[data-action="set-steering"]').isVisible())
+      await page.locator('[data-action="tab-0"]').tap()
+      assert(await page.locator('[data-action="set-quality"]').isVisible())
       await page.locator('[data-action="back"]').last().tap()
       assert(await page.locator('.pause nav').isVisible())
       await page.setViewportSize({width:375,height:812})

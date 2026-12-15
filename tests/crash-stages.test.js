@@ -757,3 +757,41 @@ test('Worker tickets reject an older same-car reply and recover an out-of-order 
   assert.ok(!panel.damaged)
   panel.dispose();jobs.dispose();car.material.dispose()
 })
+
+test('A burst with no panel collision folds real rubber, casts tread strips only once and repairs fully',()=>{
+  for(const id of [0,1,2]){
+    const {s,fx,player,tick,end}=run(models[id*2])
+    s.vel=29
+    s.tyreDamage[0]=1
+    s.ride={wheels:[0,1,2,3].map(i=>({x:i%2?1:-1,z:i>1?1.32:-1.22,load:.25,pressure:i?1:0,burst:!i,fold:i?0:.026,burstAge:.02,burstAngle:.61})),burstMask:1}
+    tick(.016)
+    const wheel=player.rims[2]
+    const patch=player.material.uniforms.tyreFold.value
+    assert.ok(Math.abs(patch[0]-.026)<1e-6&&patch.slice(1).every(v=>v===0))
+    assert.ok(wheel.userData.pressureDrop>.04&&wheel.userData.pressureDrop<.06)
+    const belt=wheel.userData.belt
+    assert.ok(belt.visible&&belt.parent===wheel&&belt.material===player.material)
+    assert.equal(belt.rotation.x,-.61)
+    const {index,attributes}=belt.geometry
+    assert.ok(index.count>2000&&index.count<=7800)
+    assert.ok(index.array.every(i=>i<attributes.position.count))
+    assert.ok(attributes.position.array.every(Number.isFinite))
+    assert.ok(attributes.normal.array.every(Number.isFinite))
+    assert.ok(player.rims.every(w=>w===wheel||!w.userData.belt?.visible))
+    const bits=fx.fragments.active,stripCount=bits.filter(p=>p.kind==='rubber'&&p.width>=.026).length
+    assert.equal(stripCount,3)
+    assert.ok(fx.plumes.active.some(p=>p.kind==='belt'))
+    const count=bits.length
+    for(let i=0;i<6;i++)tick(0)
+    assert.equal(bits.length,count)
+    for(let i=0;i<25;i++)tick(.008)
+    assert.ok(fx.fragments.active.every(p=>Number.isFinite(p.p.length()+p.v.length())))
+    fx.reset()
+    assert.equal(wheel.userData.pressureDrop,0)
+    assert.equal(fx.fragments.active.length,0)
+    assert.equal(fx.traces.sources.size,0)
+    assert.ok(patch.every(x=>x===0))
+    assert.equal(belt.visible,false)
+    end()
+  }
+})

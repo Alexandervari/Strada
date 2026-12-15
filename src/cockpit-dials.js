@@ -99,15 +99,21 @@ function gradient(c,x1,y1,x2,y2,stops){
   return g
 }
 function face(c,x,y,r,classic=false){
-  const g=c.createRadialGradient(x-.05*r,y+.185*r,.02*r,x,y,r)
-  g.addColorStop(0,classic?'#1b1916':'#111416')
-  g.addColorStop(.64,classic?'#161513':'#121517')
-  g.addColorStop(.87,classic?'#211e1a':'#17191b')
-  g.addColorStop(1,'#08090a')
+  // The printed scale follows the outer shoulder of the bowl. A second,
+  // flatter pressing inside it carries the speed window or spindle ferrule.
+  const g=c.createRadialGradient(x-.13*r,y+.27*r,.08*r,x,y,r)
+  g.addColorStop(0,classic?'#211e18':'#182128')
+  g.addColorStop(.52,classic?'#161513':'#101619')
+  g.addColorStop(.73,classic?'#1f1b16':'#1b2024')
+  g.addColorStop(.92,classic?'#100e0c':'#0a0d11')
+  g.addColorStop(1,'#050505')
   arc(c,x,y,r,0,TAU,g,0,true)
-  // The press line of the instrument bowl is deliberately just perceptible.
-  arc(c,x,y,r*.587,0,TAU,classic?'#2a251f':'#1f2224',.92)
-  arc(c,x,y,r*.594,0,TAU,'#0c0d0e',1.31)
+  const inset=classic?.535:.558
+  const enamel=gradient(c,x,y-r*inset,x,y+r*inset,
+    [[0,'#060709'],[.56,classic?'#161511':'#111417'],[1,classic?'#25201a':'#1b2025']])
+  arc(c,x,y,r*inset,0,TAU,enamel,0,true)
+  arc(c,x,y,r*inset,0,TAU,classic?'#3a3229':'#31393c',1.22)
+  arc(c,x,y,r*inset+1.25,0,TAU,'#080909',1.18)
 }
 // Draw the switch markings at physical cap proportions so they are legible
 // even on a system where the UI typeface has no automotive pictograms.
@@ -132,6 +138,9 @@ function pictogram(c,i,x,y){
   }else if(i===18||i===19||i===26||i===27){
     const side=i===18||i===26?-1:1
     mark([[-side*12,-27],[side*14,0],[-side*12,27]],13)
+  }else if(i===22){
+    mark([[0,-32],[31,0],[0,32],[-31,0],[0,-32]],7)
+    mark([[0,-14],[14,0],[0,14],[-14,0]],0,true)
   }else if(i===30){
     mark([[-36,-10],[-18,-10],[8,-29],[8,29],[-18,10],[-36,10],[-36,-10]],7)
     arc(c,x+10,y,13,-1,1,white,6)
@@ -146,9 +155,19 @@ function pictogram(c,i,x,y){
   }else if(i===35){
     mark([[0,-34],[31,27],[-31,27],[0,-34]],9)
     mark([[0,-7],[10,13],[-10,13],[0,-7]],4)
+  }else if(i===46){
+    mark([[-33,23],[-22,-23],[33,-23],[22,23],[-33,23]],8)
+    mark([[-19,8],[18,8]],7)
   }else if(i===47){
     arc(c,x,y+4,30,-1.03,4.17,white,9)
     mark([[0,-35],[0,5]],10)
+  }else if(i===51||i===52){
+    if(i===51)mark([[-36,-19],[-21,-27],[0,-30],[21,-27],[36,-19],[26,19],[-26,19],[-36,-19]],5.8)
+    else mark([[-33,-26],[33,-26],[33,19],[-33,19],[-33,-26]],5.8)
+    for(const a of [-15,0,15]){
+      mark([[a,34],[a+2,18],[a-2,7],[a,-8]],5.8)
+      mark([[a-6,-6],[a,-16],[a+6,-6]],0,true)
+    }
   }else if(i===13||i===14||i===28||i===29||i===31||i===32){
     mark([[-27,0],[27,0]],7.2)
     if(i===13||i===29||i===32)mark([[0,-27],[0,27]],7.2)
@@ -173,11 +192,11 @@ function engravings(){
     // The mask cells are square. Most of the mapped keycaps are not.
     // Give narrow legend strips enough cap height after the perspective fit.
     const witness=i>=39&&i<=42
-    const scale=witness?1.12:v.length===1?1:i<5?1.67:i<11?1.28:i<33?1.62:1.45
+    const scale=witness?1.28:v.length===1?1:i<5?1.6:i<11?1.55:i<33?1.72:1.51
     c.save()
     c.translate(x,y)
     c.scale(1,scale)
-    label(c,v,0,0,v.length>1?witness?37:30:57,white,580,'center',i<4?'wide':'',80)
+    label(c,v,0,0,v.length>1?witness?39:32:57,white,570,'center',i<4?'wide':'',82)
     c.restore()
   })
   for(let i=0;i<3;i++){
@@ -188,43 +207,58 @@ function engravings(){
         const inner=j%5===0?38:42
         line(c,x+inner*cos(a),y+inner*sin(a),x+45*cos(a),y+45*sin(a),white,j%5===0?2:1)
       }
-      for(const [txt,dx,dy] of [['60',0,-28.5],['30',0,28.5],['15',27.5,0],['45',-27.5,0]])
-        label(c,txt,x+dx,y+dy,12.6,white,600)
-      arc(c,x,y,18,0,TAU,'#515151',.9)
+      for(const [txt,dx,dy] of [['60',0,-29],['30',0,29],['15',27.5,0],['45',-27.5,0]])
+        label(c,txt,x+dx,y+dy,12.7,white,507)
+      arc(c,x,y,18,0,TAU,'#656565',.8)
+      arc(c,x,y,20,0,TAU,'#404040',.45)
     }else{
       const [a0,a1]=auxiliarySweep
       for(let j=0;j<=16;j++){
         const a=a0+(a1-a0)*j/16
         const inner=j%4===0?35:39
         line(c,x+inner*cos(a),y+inner*sin(a),x+44*cos(a),y+44*sin(a),white,j%4===0?2:1)
-        if(j%4===0)label(c,i===1?j*6.25:(j-8)/4,x+28*cos(a),y+28*sin(a),10,white,700)
+        if(j%4===0)label(c,i===1?j*6.25:(j-8)/4,x+27*cos(a),y+27*sin(a),11.7,white,540,'center','classic')
       }
-      label(c,i===1?'LOAD %':'LAT G',x,y+19.5,10.2,white,600)
+      label(c,i===1?'Load %':'Lat. g',x,y+20.5,11.5,white,500)
     }
   }
+  for(let i=51;i<=52;i++)pictogram(c,i,48+96*(i%8),624)
   return image(c,'Wheel | engraving masks')
 }
 function graduations(c,x,y,r,range,count,minor,threshold,tint,classic=false,sweep=[left,right]){
   face(c,x,y,r,classic)
-  const [a0,a1]=sweep,step=(a1-a0)/(count*minor)
-  const edge=r*.924
-  // Pad-printed indices stop at the edge of a single continuous red sector.
+  const [a0,a1]=sweep,span=a1-a0
+  const thermal=sweep===sideSweep,velocity=!thermal&&range>=180
+  const small=r<82,edge=r*.935
+  // The continuous vermilion band ends at the physical stop. Its brighter
+  // inner lip is the cut-off itself. The leading part matches the shift cue.
   if(threshold>0){
-    const band=a0+(a1-a0)*min(.999,threshold)
-    arc(c,x,y,r*.922,band,a1,classic?'#99452f':'#b63426',r*.071)
-    arc(c,x,y,r*.953,band,a1,classic?'#d3855e':'#f05435',1.44)
+    const limit=a0+span*min(.999,threshold)
+    const band=a0+span*threshold*(thermal?1:.92)
+    arc(c,x,y,r*.894,band,a1,classic?'#91422c':'#af291d',r*.098)
+    arc(c,x,y,r*.94,band,a1,classic?'#e08e62':'#ff623f',1.72)
+    if(!thermal)arc(c,x,y,r*.894,limit,a1,classic?'#bd5833':'#f14829',r*.097)
   }
   for(let i=0;i<=count*minor;i++){
-    const a=a0+step*i,t=i/(count*minor)
+    const t=i/(count*minor),a=a0+span*t,u=cos(a),v=sin(a)
     const major=i%minor===0
-    const lens=major?.815:.886
-    const col=major?tint:classic?'#b0a698':'#9ea2a1'
-    const w=major?(r>90?2.55:1.9):1.24
-    line(c,x+cos(a)*edge,y+sin(a)*edge,x+cos(a)*r*lens,y+sin(a)*r*lens,col,w)
+    const lens=major?.815:.893
+    const col=major?tint:classic?'#bbb099':'#9fa8af'
+    const w=major?(small?2.16:classic?2.87:3.26):small?1.13:1.55
+    if(major&&!small){
+      // A printed foot sits underneath each applied index.
+      line(c,x+u*edge+1,y+v*edge+2,x+u*r*lens+1,y+v*r*lens+2,'#090905',w+1.25)
+    }
+    line(c,x+u*edge,y+v*edge,x+u*r*lens,y+v*r*lens,col,w)
     if(!major)continue
-    const size=r*(range>=180?.141:.173)
-    const ring=r*(range>=180?.633:.687)
-    label(c,round(range*t),x+cos(a)*ring,y+sin(a)*ring,size,tint,classic?416:477,'center','',range>=180?r*.261:99)
+    const size=r*(thermal?(small?.189:.153):velocity?(classic?.154:.165):.18)
+    const ring=r*(thermal?.595:velocity?.661:.672)
+    // Clear the wider number-wheel aperture without changing the angles
+    // of the physical zero and full-scale stops.
+    const offset=classic&&velocity?(t===0?.08:t===1?-.08:0):0
+    const shift=!classic&&!velocity&&!thermal?r*.029:0
+    const limit=thermal?r*.386:velocity?r*.274:99
+    label(c,round(range*t),x+cos(a+offset)*ring,y+sin(a+offset)*ring-shift,size,tint,classic?464:498,'center',classic?'classic':'',limit)
   }
 }
 function lamps(c,s,id,headlights){
@@ -262,57 +296,61 @@ function lamps(c,s,id,headlights){
 function corsaPlate(c,imperial,limit){
   c.fillStyle='#070809';c.fillRect(0,0,960,360)
   graduations(c,480,180,158,8,8,5,limit/8000,white)
-  graduations(c,180,180,108,imperial?180:300,imperial?9:10,5,0,white)
-  graduations(c,780,180,108,imperial?18:9,3,5,.76,white,false,sideSweep)
-  label(c,'giri × 1000',480,269,14,steel,450)
-  label(c,imperial?'MPH':'KM/H',480,232,18,steel,500)
-  label(c,imperial?'mph':'km/h',180,143,16,steel,450)
-  label(c,'LOAD',180,249,14,steel,450,'center','wide')
-  label(c,'F ×100°'+(imperial?'F':'C'),780,152,14,steel,450)
-  label(c,imperial?'MI TO GO':'KM TO GO',780,249,14,steel,450)
+  graduations(c,180,180,108,imperial?180:300,6,imperial?3:5,0,white)
+  graduations(c,780,180,108,imperial?1800:900,3,5,.76,white,false,sideSweep)
+  const speedUnit=imperial?'mph':'km/h'
+  // The cut-out separates the selected gear from the '4' at the top
+  // of the tachometer. Both remain on axis at maximum steering lock.
+  box(c,459,86,42,36,'#343b3c',10)
+  box(c,459,85,42,35,'#0a0c0d',10)
+  label(c,'giri ×1000',480,269,15,steel,475)
+  label(c,speedUnit,480,233,22,'#d0d5d4',488)
+  label(c,speedUnit,180,147,18,steel,493)
+  label(c,'Load',180,249,17,steel,470)
+  label(c,imperial?'Front °F':'Front °C',780,149,16,steel,480)
+  label(c,imperial?'mi left':'km left',780,249,17,steel,470)
 }
 function corsa(c,s,v,g,leftDist,headlights){
   const load=clamp(s.driveLoad??s.throttle??0,0,1)
   const hot=s.rpm>s.maxRPM*.92
-  label(c,round(load*100)+'%',180,221,26,white,485,'center','',70)
-  label(c,leftDist.toFixed(1),780,221,27,white,485,'center','',74)
-  label(c,v,480,182,79,white,526)
-  label(c,g,480,103,29,hot?red:'#f5c995',580)
+  label(c,round(load*100)+'%',180,221,28,white,524,'center','',71)
+  label(c,leftDist.toFixed(1),780,221,29,white,524,'center','',75)
+  label(c,v,480,182,82,'#fbf8ef',537,'center','',148)
+  label(c,g,480,103,30,hot?red:'#f5c995',591)
   lamps(c,s,0,headlights)
 }
 
-// One machined arc across the race binnacle. A white sweep for torque,
-// a vermilion end stop and a quiet, black background for the shift number.
+// One machined arc across the race binnacle. Its live band moves along
+// exactly the same radius as the printed scale under the smoked cover.
 const revStart=PI*1.33,revSpan=PI*.34,revX=477,revY=489,revRadius=430
 function trackPlate(c,imperial,limit){
-  c.fillStyle=gradient(c,0,0,0,360,[[0,'#101114'],[.47,'#06080a'],[1,'#0c0d0f']])
+  c.fillStyle=gradient(c,0,0,0,360,[[0,'#1b2025'],[.47,'#06080a'],[1,'#0d1013']])
   c.fillRect(0,0,960,360)
-  const end=revStart+revSpan,redline=clamp(limit/9000,.79,.96)
-  const mark=revStart+revSpan*redline
-  arc(c,revX,revY,revRadius,revStart,end,'#222528',7.4)
-  arc(c,revX,revY,revRadius+5,revStart,mark,'#b1b8be',1.6)
-  arc(c,revX,revY,revRadius+5,mark,end,'#ef3925',2.4)
-  arc(c,revX,revY,revRadius,mark,end,'#69271e',7.4)
+  const end=revStart+revSpan,redline=clamp(limit/9000,.79,1)
+  const mark=revStart+revSpan*redline*.927
+  arc(c,revX,revY,revRadius,revStart,end,'#292f34',11.4)
+  arc(c,revX,revY,revRadius+6,revStart,mark,'#868e97',1.68)
+  arc(c,revX,revY,revRadius,mark,end,'#6a211b',11.4)
+  arc(c,revX,revY,revRadius+6,mark,end,'#ff4328',2.55)
   for(let i=0;i<=36;i++){
     const a=revStart+revSpan*i/36
     const major=i%4===0
-    const r=revRadius+(major?17.5:10)
-    const col=i>=32?red:major?white:'#757a80'
-    line(c,revX+r*cos(a),revY+r*sin(a),revX+(revRadius+5)*cos(a),revY+(revRadius+5)*sin(a),col,major?2.85:1.31)
-    if(major)label(c,i*.25,revX+399*cos(a),revY+399*sin(a),29,col,540)
+    const r=revRadius+(major?21:11.5)
+    const col=i>=32?red:major?white:'#889197'
+    line(c,revX+r*cos(a),revY+r*sin(a),revX+(revRadius+6)*cos(a),revY+(revRadius+6)*sin(a),col,major?3.46:1.55)
+    if(major)label(c,i*.25,revX+398*cos(a),revY+398*sin(a),27,col,535,'center','race')
   }
-  label(c,imperial?'MPH':'KM/H',616,169,18,steel,500,'center','wide')
-  // Etched front and rear disc pictograms correspond to the real hottest
-  // rotor on each axle. The two shoes identify which axle is being read.
+  label(c,imperial?'mph':'km/h',614,168,22,'#ced4d6',507)
+  // The caliper faces the axle being read. Both sensors report the
+  // hotter of the two rotors, including during a long descent.
   for(const [y,side] of [[152,-1],[196,1]]){
     const x=150
-    arc(c,x,y,10.6,0,TAU,'#bbc1c3',2.2)
-    arc(c,x,y,3.8,0,TAU,'#bbc1c3',1.8)
+    arc(c,x,y,13.3,0,TAU,'#bec4c8',2.05)
+    label(c,side<0?'F':'R',x,y,15,'#d1d5d5',614)
     const h=side<0?-1.57:1.57
-    arc(c,x,y,15,h-.73,h+.73,'#bbc1c3',4.2)
+    arc(c,x,y,16.9,h-.68,h+.68,'#dae1e2',3.3)
   }
-  // Narrow hairline separating live disc temperatures from route distance.
-  line(c,139,227,246,227,'#31383b',1.15)
+  line(c,135,228,249,228,'#454e52',1.3)
 }
 const route=new T.Vector3(),vehicle=new T.Vector3()
 const path=new Float32Array(1260)
@@ -320,88 +358,100 @@ function sectorRibbon(c,s){
   // The small scale follows the upcoming kilometre and is fitted to the
   // actual bends. Unlike the navigation plate it stays north-up.
   const at=clamp(s.d,0,LENGTH)
-  const h=1030
+  const h=1545
   const start=clamp(at-h*.18,0,LENGTH-h)
   let x0=1e6,x1=-1e6,z0=1e6,z1=-1e6,k=0
   for(let j=0;j<=103;j++){
-    roadPoint(start+j*10,0,0,route)
+    roadPoint(start+j*15,0,0,route)
     path[k++]=route.x;path[k++]=route.z
     x0=min(x0,route.x);x1=max(x1,route.x)
     z0=min(z0,route.z);z1=max(z1,route.z)
   }
-  const fx=min(.504,87/max(1,x1-x0)),fz=135/max(1,z1-z0)
-  const px=x=>774+fx*(x-(x0+x1)*.5),py=z=>201+fz*(z-(z0+z1)*.5)
-  c.beginPath()
-  c.moveTo(px(path[0]),py(path[1]))
-  for(let i=2;i<k;i+=2)c.lineTo(px(path[i]),py(path[i+1]))
-  c.strokeStyle='#959a9c';c.lineWidth=3.1;c.lineJoin='round';c.stroke()
+  const fx=min(.403,89/max(1,x1-x0)),fz=139/max(1,z1-z0)
+  const px=x=>778+fx*(x-(x0+x1)*.5),py=z=>194+fz*(z-(z0+z1)*.5)
+  c.lineJoin='round'
+  function ribbon(start,tone,thickness){
+    if(start>=k-2)return
+    c.beginPath()
+    c.moveTo(px(path[start]),py(path[start+1]))
+    for(let i=start+2;i<k;i+=2)c.lineTo(px(path[i]),py(path[i+1]))
+    c.strokeStyle=tone;c.lineWidth=thickness;c.stroke()
+  }
+  ribbon(0,'#343c42',4.2)
+  ribbon(2*round((at-start)/15),'#c4cace',3.3)
   roadPoint(at,0,0,vehicle)
   const x=px(vehicle.x),y=py(vehicle.z)
-  arc(c,x,y,8.5,0,TAU,'#100d0b',0,true)
-  arc(c,x,y,5.6,0,TAU,red,0,true)
+  arc(c,x,y,9.5,0,TAU,'#110e0c',0,true)
+  arc(c,x,y,6.6,0,TAU,red,0,true)
+  arc(c,x,y,2.4,0,TAU,'#f9d1ac',0,true)
 }
 function falco(c,s,v,g,leftDist,imperial,headlights){
   const p=clamp(s.rpm/9000,0,1),hot=s.rpm/s.maxRPM>.927
   const stop=revStart+revSpan*p
   const tone=hot?red:white
-  arc(c,revX,revY,revRadius,revStart,stop,tone,6.6)
-  line(c,revX+cos(stop)*443,revY+sin(stop)*443,revX+cos(stop)*421,revY+sin(stop)*421,hot?white:red,3.95)
+  arc(c,revX,revY,revRadius,revStart,stop,tone,9.2)
+  line(c,revX+cos(stop)*446,revY+sin(stop)*446,revX+cos(stop)*417,revY+sin(stop)*417,hot?white:red,5.1)
   const wheels=s.ride?.wheels
   for(const [i,y] of [[0,152],[2,196]]){
     const peak=max(wheels?.[i]?.rotorC??0,wheels?.[i+1]?.rotorC??0)
     const t=round(imperial?peak*1.8+32:peak)
-    label(c,t+(imperial?'°F':'°C'),247,y,23,peak>690?orange:'#daddde',500,'right','',72)
+    label(c,t+(imperial?'°F':'°C'),249,y,26,peak>690?orange:'#e0e5e6',530,'right','',77)
   }
-  label(c,leftDist.toFixed(1)+(imperial?' mi':' km'),140,257,22,steel,475,'left','',124)
-  label(c,g,451,208,139,tone,700,'center','race',125)
-  label(c,v,612,224,77,white,549,'center','race',153)
+  label(c,leftDist.toFixed(1)+(imperial?' mi':' km'),140,257,25,steel,502,'left','',125)
+  label(c,g,451,208,127,tone,732,'center','race',125)
+  label(c,v,612,224,77,white,569,'center','race',155)
   sectorRibbon(c,s)
   lamps(c,s,1,headlights)
 }
-const amber='#ebd9b8'
+const amber='#ead8b2'
 function stralePlate(c,imperial,limit){
   c.fillStyle='#0c0c0b';c.fillRect(0,0,960,360)
   graduations(c,329,180,137,imperial?180:300,imperial?9:10,5,0,amber,true)
   graduations(c,631,180,137,8,8,5,limit/8000,amber,true)
-  label(c,imperial?'mph':'km/h',329,142,17,amber,430)
-  label(c,'giri × 1000',631,142,15,amber,430)
-  for(const [x,txt] of [[94,'F'],[866,'R']]){
-    graduations(c,x,180,71,imperial?18:9,3,5,.76,amber,true,sideSweep)
-    label(c,txt+' ×100°'+(imperial?'F':'C'),x,208,15,amber,430)
+  label(c,imperial?'mph':'km/h',329,142,19,amber,481)
+  label(c,'giri ×1000',631,142,16.3,amber,466,'center','classic')
+  for(const [x,txt] of [[94,'Front'],[866,'Rear']]){
+    graduations(c,x,180,71,imperial?1800:900,3,5,.76,amber,true,sideSweep)
+    label(c,txt+(imperial?' °F':' °C'),x,208,15.5,amber,482,'center','',65)
   }
-  for(const [x,width] of [[329,79],[631,44]]){
-    box(c,x-width*.5,237,width,41,'#292621',2.1)
-    box(c,x-width*.5,237,width,38,'#090a09',2.1)
+  // Recess both number wheels behind the face. The top cut catches
+  // almost no light and the lower cut picks up the brass housing.
+  const drum=gradient(c,0,236,0,284,[[0,'#030303'],[.47,'#27241f'],[.63,'#201e1a'],[1,'#050504']])
+  for(const [x,width] of [[329,82],[631,43]]){
+    box(c,x-width*.5-2,236,width+4,50,'#4c4030',3.3)
+    box(c,x-width*.5-2,234,width+4,50,'#050505',3.3)
+    box(c,x-width*.5,237,width,45,drum,1.3)
   }
 }
 function strale(c,s,v,g,headlights){
-  label(c,v,329,260,32,amber,462)
-  label(c,g,631,260,34,amber,485)
+  label(c,v,329,260,45,'#f8eaca',589,'center','classic',76)
+  label(c,g,631,260,45,'#f8eaca',589,'center','classic',36)
   lamps(c,s,2,headlights)
 }
 function tripCounter(c,s,imperial){
   // Separate ratchet drums with carry-over travel during the last metre.
   // Light rolls off either side of the crown and into the aperture recess.
-  c.fillStyle=gradient(c,0,0,0,256,[[0,'#1b1916'],[.47,'#11100f'],[1,'#0e0e0c']])
+  c.fillStyle=gradient(c,0,0,0,256,[[0,'#24221e'],[.52,'#12120f'],[1,'#1c1b19']])
   c.fillRect(0,0,512,256)
   const scale=distanceUnit(imperial)*.1
   for(const [name,y,val] of [['TRIP',81,max(0,s.d-(s.entry??0))],['TO GO',177,max(0,LENGTH-s.d)]]){
-    label(c,name,34,y-12,25,amber,474,'left','wide',113)
-    label(c,imperial?'MI':'KM',34,y+19,19,'#b3a68e',477,'left','wide')
+    label(c,name,34,y-12,27,amber,521,'left','wide',111)
+    label(c,imperial?'mi':'km',34,y+20,22,'#c7bda3',504,'left')
     const units=val*scale
-    const shade=gradient(c,0,y-38,0,y+38,[[0,'#070807'],[.38,'#292822'],[.57,'#20201e'],[1,'#080807']])
-    const color=gradient(c,0,y-38,0,y+38,[[0,'#160d08'],[.42,'#672b1c'],[1,'#180d09']])
-    box(c,162,y-40,315,81,'#584937',4)
-    box(c,161,y-41,317,79,'#080806',4)
+    const shade=gradient(c,0,y-38,0,y+38,[[0,'#090905'],[.38,'#34302a'],[.57,'#25231f'],[1,'#0b0a08']])
+    const color=gradient(c,0,y-38,0,y+38,[[0,'#210d07'],[.4,'#843822'],[.67,'#542115'],[1,'#1e0e08']])
+    box(c,159,y-40,319,82,'#645744',4)
+    box(c,159,y-42,319,81,'#080806',4)
     for(let i=0;i<4;i++){
       const step=10**(3-i),x=168+73*i+(i>1?12:0)
       const drum=Math.floor(units/step)%10
       const t=clamp(units%step-(step-1),0,1)
-      box(c,x,y-35,70,69,i>1?color:shade,1)
+      box(c,x,y-35,69,69,i>1?color:shade,1)
+      line(c,x+1,y-31,x+1,y+31,i>1?'#a56443':'#5f5647',1.8)
       c.save()
       c.beginPath();c.rect(x,y-34,70,67);c.clip()
       for(let j=0;j<=1;j++){
-        label(c,(drum+j)%10,x+35,y+(j-t)*67,61,i>1?'#eedcc1':amber,516)
+        label(c,(drum+j)%10,x+35,y+(j-t)*67,65,i>1?'#f4e3c9':'#f1e4c9',548,'center','classic')
       }
       c.restore()
     }
@@ -409,29 +459,58 @@ function tripCounter(c,s,imperial){
     box(c,164,y-35,310,70,gradient(c,0,y-35,0,y+35,[[0,'rgba(3,3,3,.89)'],[.33,'rgba(3,3,3,.0)'],[.66,'rgba(3,3,3,.0)'],[1,'rgba(3,3,3,.82)']]))
   }
 }
-function guidance(c,turn){
+function guidance(c,turn,color){
+  // The head follows the tangent of the next bend. Keep it upright on
+  // a straight so the unbroken route cannot read as a turn instruction.
   c.save()
-  c.translate(34,45)
+  c.translate(42,53)
   c.lineJoin='round';c.lineCap='round'
   c.beginPath()
-  c.moveTo(0,15);c.lineTo(0,7)
-  c.bezierCurveTo(0,-5,turn*10,2,turn*10,-12)
-  c.strokeStyle=white;c.lineWidth=4;c.stroke()
-  c.translate(turn*10,-11)
+  c.moveTo(-turn*8,18);c.lineTo(-turn*8,9)
+  c.bezierCurveTo(-turn*8,-3,turn*10,-2,turn*10,-14)
+  c.strokeStyle=color;c.lineWidth=5.1;c.stroke()
+  c.translate(turn*10,-13)
   c.beginPath()
-  c.moveTo(-7,1);c.lineTo(0,-10);c.lineTo(7,1);c.closePath()
-  c.fillStyle=white;c.fill()
+  c.moveTo(-10,2);c.lineTo(0,-12);c.lineTo(10,2);c.closePath()
+  c.fillStyle=color;c.fill()
   c.restore()
+}
+function profile(c,s,imperial){
+  // The track car carries a live road-book profile. Sample the actual
+  // gradient over the next kilometre, and keep the near end to the left.
+  const at=clamp(s.d,0,LENGTH),span=min(1000,LENGTH-at)
+  const elevation=roadPoint(at,0,0,route).y
+  const height=round(elevation*(imperial?3.28084:1))
+  label(c,height+(imperial?' ft':' m'),25,165,23,'#dbe1e3',525,'left')
+  if(span<25)return
+  let lo=Infinity,hi=-Infinity
+  const reach=145*span/1000
+  for(let i=0;i<=36;i++){
+    const y=roadPoint(at+i*span/36,0,0,route).y
+    path[i]=y;lo=min(lo,y);hi=max(hi,y)
+  }
+  const py=i=>207-(path[i]-(lo+hi)*.5)*29/max(19,hi-lo)
+  c.beginPath()
+  c.moveTo(28,py(0))
+  for(let i=1;i<=36;i++)c.lineTo(28+reach*i/36,py(i))
+  c.strokeStyle='#c1cbd2';c.lineWidth=2.55;c.stroke()
+  c.lineTo(28+reach,226);c.lineTo(28,226);c.closePath()
+  c.fillStyle=gradient(c,0,189,0,226,[[0,'rgba(138,162,183,.55)'],[1,'rgba(68,91,117,.04)']])
+  c.fill()
+  arc(c,28,py(0),4.8,0,TAU,red,0,true)
 }
 function plot(c,s,imperial,track,atlas){
   const stage=stageAt(s.d)
   const upcoming=sections[stage+1]??{name:finishName,start:LENGTH}
   const dist=max(0,upcoming.start-s.d)
   const factor=distanceUnit(imperial)
-  const x=281,y=171,z=routeScale
+  const x=301,y=174,z=routeScale
   const theta=heading(s.d)+(s.yaw||0)
   roadPoint(s.d,s.l||0,0,vehicle)
   if(atlas){
+    // At the outer survey boundary draw water under the rotated chart.
+    // An uncovered corner must never contain a previous frame's route.
+    c.fillStyle='#153e59';c.fillRect(0,0,512,256)
     c.save()
     c.translate(x,y)
     c.rotate(-theta)
@@ -440,10 +519,14 @@ function plot(c,s,imperial,track,atlas){
     // Draw only the visible piece. The source remains in north-up metres,
     // free of overlays so the guidance line stays sharp at every heading.
     const u=(vehicle.x-west)/pitch,v=(vehicle.z-north)/pitch
-    const span=242,left=clamp(Math.floor(u)-span,0,cols-2*span)
+    const span=251,left=clamp(Math.floor(u)-span,0,cols-2*span)
     const top=clamp(Math.floor(v)-span,0,rows-2*span)
     c.drawImage(atlas,left,top,span*2,span*2,(left-u)*pitch,(top-v)*pitch,span*2*pitch,span*2*pitch)
     c.restore()
+    if(track){
+      c.fillStyle='rgba(6,14,24,.52)'
+      c.fillRect(0,0,512,256)
+    }
   }else{
     c.fillStyle=gradient(c,0,0,512,0,[[0,'#203f5b'],[.43,'#294c61'],[.59,'#3b4e40'],[1,'#263925']])
     c.fillRect(0,0,512,256)
@@ -472,33 +555,42 @@ function plot(c,s,imperial,track,atlas){
   function overlay(areas,color,width){
     for(const [a,b] of areas)if(a<end&&b>origin)road(a,b,color,width)
   }
-  overlay(bridges,'#97a5a5',9.4)
-  overlay(tunnels,'#1a251e',13)
-  road(origin,end,'#151c1d',8)
-  road(origin,s.d,'#a8b6bc',4.55)
-  road(s.d,end,track?'#fff3d4':'#ffb553',5.26)
-  overlay(tunnels,'#8e928b',3.31)
-  if(dist<850){
+  overlay(bridges,'#a2b3b0',13.5)
+  overlay(tunnels,'#15201e',14.3)
+  road(origin,end,'#131d1f',10.1)
+  road(origin,s.d,'#afbcc1',5.4)
+  road(s.d,end,track?'#f55438':'#ffb04b',6.6)
+  road(s.d,end,track?'#ff8b67':'#ffe19d',2.45)
+  overlay(tunnels,'#899692',3.1)
+  if(dist<850&&upcoming.start<=end){
     const i=2*round((upcoming.start-origin)/5)
     arc(c,path[i],path[i+1],8.3,0,TAU,'#0b1417',0,true)
     arc(c,path[i],path[i+1],6.1,0,TAU,'#f8ce89',3.3)
   }
   c.translate(x,y)
-  c.beginPath();c.moveTo(0,-19);c.lineTo(14,14);c.lineTo(0,9);c.lineTo(-14,14);c.closePath()
-  c.strokeStyle='#131b1c';c.lineWidth=6.9;c.stroke()
-  c.strokeStyle='#f9ebd9';c.lineWidth=4.2;c.stroke()
-  c.fillStyle='#dd3824';c.fill()
+  c.beginPath();c.moveTo(0,-22);c.lineTo(15,15);c.lineTo(0,9);c.lineTo(-15,15);c.closePath()
+  c.strokeStyle='#10171c';c.lineWidth=8.8;c.stroke()
+  c.strokeStyle='#fff9e8';c.lineWidth=4.6;c.stroke()
+  c.fillStyle=track?'#f1f5f8':'#d52917';c.fill()
+  c.beginPath();c.moveTo(0,-20);c.lineTo(14,14);c.lineTo(0,8);c.closePath()
+  c.fillStyle=track?'#9ca8b0':'#ff6240';c.fill()
   c.restore()
-  box(c,0,0,256,256,gradient(c,0,0,249,0,[[0,'rgba(3,9,13,.83)'],[.51,'rgba(3,9,13,.36)'],[1,'rgba(3,9,13,.0)']]))
-  box(c,0,0,512,116,gradient(c,0,0,0,116,[[0,'rgba(3,7,9,.59)'],[1,'rgba(3,7,9,.0)']]))
-  guidance(c,clamp((heading(s.d+63)-heading(s.d))*2.35,-1,1))
+  box(c,0,0,273,256,gradient(c,0,0,273,0,[[0,'rgba(4,9,14,.91)'],[.46,'rgba(4,9,14,.68)'],[1,'rgba(4,9,14,.0)']]))
+  box(c,0,0,512,128,gradient(c,0,0,0,128,[[0,'rgba(3,7,9,.48)'],[1,'rgba(3,7,9,.0)']]))
+  guidance(c,clamp((heading(s.d+63)-heading(s.d))*2.35,-1,1),track?'#ff6145':'#ffd691')
   const remain=dist<155?round(dist*(imperial?3.28084:1))+(imperial?' ft':' m')
                         :(dist*.001*factor).toFixed(1)+(imperial?' mi':' km')
-  label(c,remain,61,44,31,white,560,'left','',138)
-  label(c,upcoming.name,24,84,20,'#e0e5e3',473,'left','wide',192)
-  // Two-colour north spindle. No extra scale, turn arrows or panels are
-  // placed over the bottom of the map where the driver checks the road.
-  const rx=473,ry=45
+  label(c,remain,77,51,39,'#fcf9f2',569,'left',track?'race':'',147)
+  label(c,upcoming.name,24,101,28,'#edf1ee',503,'left','',205)
+  if(track)profile(c,s,imperial)
+  else{
+    const span=(imperial?500*.3048:200)*z
+    label(c,imperial?'500 ft':'200 m',24,195,20,'#c8d1d2',470,'left')
+    for(const a of [26,26+span])line(c,a,211,a,218,'#cad2d4',2.4)
+    line(c,26,218,26+span,218,'#cad2d4',2.4)
+  }
+  const rx=462,ry=53
+  label(c,'N',rx-sn*25,ry-ct*25,18,white,552)
   for(const side of [1,-1]){
     c.beginPath()
     c.moveTo(rx-cos(theta)*4,ry+sin(theta)*4)

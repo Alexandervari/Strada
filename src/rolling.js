@@ -54,6 +54,9 @@ uniform vec4 wheelAlignment,rotorGlow;
 uniform vec2 wheelMotion;
 varying vec3 vWheel;
 varying float vHeat;
+#ifndef LITE
+varying vec2 vDistress;
+#endif
 void wheelFrame(vec3 point){
   // Only wheel draws have their origin at a hub. The four physical
   // calipers share the body origin and never inherit the wheel blur.
@@ -88,6 +91,9 @@ uniform vec4 wheelFinish;
 #if !defined(COACH_SKIN) || defined(LITE)
 varying vec3 vWheel;
 varying float vHeat;
+#ifndef LITE
+varying vec2 vDistress;
+#endif
 #endif
 ${machining}
 #if defined(COACH_SKIN) && !defined(LITE)
@@ -147,6 +153,26 @@ vec3 rollingSurface(vec3 c,int m,vec3 ambient,vec3 reflection,float shade){
       c=mix(c,mean,vWheel.x*travel);
     }
   }
+  #ifndef LITE
+  if(vDistress.x>.001&&vLocal.x>width*.66){
+    // Ground steel abrades the lip progressively. Only the torn arc of
+    // the sidewall exposes the cord weave, well away from a healthy tyre.
+    float split=smoothstep(.745,.982,vDistress.y);
+    float amount=vDistress.x*detail*(1.-vWheel.x*.8);
+    vec3 abrasion=textureLod(fields,vLocal.yz*2.163,clamp(aa*620.-.42,0.,4.)).rgb;
+    if(m==4||m==15||m==17){
+      float lipHit=smoothstep(lip-.018,lip+.003,r+.009*(abrasion.g-.5));
+      float grooves=.5+.5*cos(r*1627.+abrasion.r*7.);
+      float exposed=amount*lipHit*smoothstep(.34,.783,.51*split+.49*abrasion.b+.27*grooves);
+      c=mix(c,(ambient+.21*keyLight*shade)*(.18+.28*grooves)+.18*reflection,exposed);
+    }else if(m==3||m==6){
+      float band=smoothstep(.023,.055,r-lip)*(1.-smoothstep(radius-.026,radius-.003,r));
+      float tear=split*amount*band;
+      float fray=smoothstep(.37,.69,abrasion.r+.242*sin(481.*r+6.*abrasion.g));
+      c=c*(1.-tear*(.86-.48*fray))+ambient*vec3(.132,.12,.099)*tear*fray*abrasion.b;
+    }
+  }
+  #endif
   return c*cavity;
 }
 #endif

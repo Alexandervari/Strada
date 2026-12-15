@@ -15,7 +15,7 @@ const request=async url=>{
   assert(/^\.\/[a-zA-Z0-9._/-]+$/.test(url)&&!url.includes('..'))
   assert(!reads.has(url),'Fetched twice '+url)
   reads.add(url)
-  const res=remote?await fetch(new URL(url,target),{redirect:'error'}):new Response(await readFile(path.resolve(target,url)))
+  const res=remote?await fetch(new URL(url==='./index.html'?'./':url,target),{redirect:'error'}):new Response(await readFile(path.resolve(target,url)))
   assert(res.ok,'HTTP '+res.status+' for '+url)
   const data=await res.arrayBuffer()
   bytes+=data.byteLength

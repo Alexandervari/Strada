@@ -34,6 +34,9 @@ export class Feedback{
     this.weight=max(this.weight,hit)
     this.next=0
   }
+  blowout(){
+    if(this.driver&&!this.failed){this.weight=max(this.weight,.76);this.next=0}
+  }
   sample(s,dt){
     if(!this.driver||this.failed)return
     const speed=abs(s.vel)
@@ -45,7 +48,8 @@ export class Feedback{
     const tire=clamp(s.slip*.347+s.scrape*.411,0,.643)
     const absPulse=s.abs*(.26+.23*Math.cos(s.time*84.21))
     const shift=s.shift>0&&s.shiftLength>0?smooth(.61,.92,s.shift/s.shiftLength)*s.driveLoad*.21:0
-    const weak=running*max(joint*.433,tire,edge,s.tcs*.38,absPulse)
+    const flat=r.burstMask?.54*max(w[0].hammer,w[1].hammer,w[2].hammer,w[3].hammer):0
+    const weak=running*max(joint*.433,tire,edge,s.tcs*.38,absPulse,flat)
     const strong=max(shift,this.weight*.82,running*max(joint*.196,tire*.361,edge*.463))
     this.weak=max(this.weak*exp(-dt*11.7),weak)
     this.strong=max(this.strong*exp(-dt*9.2),strong)

@@ -2,9 +2,25 @@
 // exactly one road strip, including at a streaming boundary.
 import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp} from './route.js'
 import {socketHeight} from './verge-ground.js'
+import {shortRun,tunnelCell} from './sign-layout.js'
 
 const {abs,floor,atan2,cos,sin}=Math
 const stations=new Map()
+// Local survey corrections in metres. The two tunnel wing walls extend
+// past the nominal exits. Keep the warning beyond the guardrail return
+// at the first one and clear both sight lines on the high-pass bend.
+const warningSites=new Map([[7374,7384],[16732,16792]])
+// Keep the high-pass run evenly spaced. At two bridge entrances the
+// chevrons move past the enamel name plate, preserving its sight line.
+const markerSites=new Map([
+  [16730,16738],[16744,16752],[16758,16766], // high-pass tunnel wing
+  [17822,17828],[17836,17840],[17850,17854], // Viadotto delle Aquile
+  [18158,18156], // flared coping at the far end of the deck
+  [22512,22520],[22526,22532] // Ponte della Torre
+])
+// Let the low bumper camera see the Vallombrosa distance plate over
+// the guardrail and keep the Aquile chevron below the bridge name.
+const heightAdjustments=new Map([[7044,.32],[17828,-.082]])
 const outskirts=d=>ranges(d,tunnels,11)||ranges(d,bridges,26)||ranges(d,towns,7)
 const sectionAt=d=>Math.abs(d-Math.round(d/STAGE)*STAGE)
 const reserved=(d,s,pad)=>{
@@ -14,7 +30,8 @@ const reserved=(d,s,pad)=>{
   }
   return false
 }
-function place(d,s,kind,cell,wide=false,lower=null){
+function place(d,s,kind,cell,lower=null,mirror=false){
+  const wide=kind==='direction'
   const x=s*(wide?6.48:kind==='chevron'?5.057:5.019)
   const a=heading(d),p=roadPoint(d,x)
   // Aim the reflective face at the approach lane, particularly important
@@ -23,9 +40,15 @@ function place(d,s,kind,cell,wide=false,lower=null){
   const rel=atan2(p.x-approach.x,approach.z-p.z)-a
   const delta=atan2(sin(rel),cos(rel))
   const yaw=a+clamp(delta*.84,-.424,.424)
-  const h=kind==='warning'?2.225:kind==='tunnel'?1.879:wide?2.151:1.55
-  const boards=[{kind,cell,h}]
-  if(lower!==null)boards.push(lower===6?{kind:'distance',cell:lower,h:1.546}:{kind:'speed',cell:lower,h:1.383})
+  const ground=wide?Math.max(socketHeight(d,x,yaw,-.88),socketHeight(d,x,yaw,.88)):socketHeight(d,x,yaw,0)
+  // Lift the whole assembly together on a snow bank or a rising verge.
+  const lift=Math.max(0,ground-.236)+(heightAdjustments.get(d)??0)
+  const h=lift+(kind==='warning'?(lower===null?1.987:2.35):kind==='tunnel'?2.127:wide?2.151:1.55)
+  const boards=[{kind,cell,h,mirror}]
+  if(lower!==null){
+    const disc=lower===4||lower===5
+    boards.push({kind:disc?'speed':'distance',cell:lower,h:lift+(disc?1.454:kind==='tunnel'?1.443:1.662)})
+  }
   const site={d,side:s,x,yaw,boards,h,half:wide?1.408:kind==='chevron'?.327:.533}
   stations.set(d,site)
 }
@@ -49,7 +72,7 @@ function townBoard(n){
       if(cost<score){score=cost;best=[d,s]}
     }
   }
-  if(best)place(...best,'direction',n===6?14:n+8,true)
+  if(best)place(...best,'direction',n+8)
 }
 // Skip advance-warning locations where a driver would have to see
 // through the hillside to read the lower plaque on the approach.
@@ -66,29 +89,48 @@ function blindBend(d){
   return false
 }
 function survey(){
-  for(const [a] of tunnels){
+  for(const [i,[a]] of tunnels.entries()){
     for(let d=a-68;d>a-216;d-=2){
       if(outskirts(d)||sectionAt(d)<13)continue
-      place(d,1,'tunnel',7)
+      place(d,1,'tunnel',7,tunnelCell(i))
       break
     }
   }
   for(let i=1;i<=6;i++)townBoard(i)
   // Advance warnings identify a real sequence of bends. The inset at the
   // lakeside start is deliberately on the approach to the first S curve.
-  place(12,1,'warning',2,false,6)
-  let last=12
-  for(let d=104;d<LENGTH-176;d+=2){
-    if(d-last<275||outskirts(d)||reserved(d,0,50)||sectionAt(d)<18||d%44===0)continue
-    const k=curve(d+54),k2=curve(d+127),pass=d>15770&&d<18680
-    const multiple=k*k2<-.00001
+  place(12,1,'warning',2,6)
+  let last=12,lastRock=-Infinity,limit=0,posted=-Infinity
+  for(let sample=104;sample<LENGTH-176;sample+=2){
+    if(sample-last<275)continue
+    const d=warningSites.get(sample)??sample
+    if(outskirts(d)||reserved(d,0,50)||sectionAt(d)<18||d%44===0)continue
+    const k=curve(d+54),pass=d>15770&&d<18680
     if(abs(k)<.00565&&(!pass||d-last<440))continue
     if(blindBend(d))continue
     const steep=pass||terrainHeight(d,11)-altitude(d)>5.5
-    const cell=multiple?2:steep?3:2
-    const lower=abs(k)>.0093||cell===3?4:d%3?5:6
-    place(d,1,'warning',cell,false,lower)
-    last=d
+    // Measure both sweeps of the road. An isolated bend and a reversal
+    // have different silhouettes, mirrored to match the first turn.
+    const first=heading(d+84)-heading(d+24)
+    const second=heading(d+157)-heading(d+96)
+    const multiple=first*second<-.052
+    const rock=steep&&!multiple&&d-lastRock>870
+    const cell=rock?3:multiple?2:8
+    const speed=rock||Math.max(abs(k),abs(curve(d+81)),abs(curve(d+113)))>.0093?4:5
+    const repeat=speed===limit&&d-posted<890
+    const lower=repeat?(multiple?shortRun:null):speed
+    const entrance=ranges(d,tunnels,24)
+    if(entrance&&d<entrance[0]){
+      // The blue warning is already in place. Leave the portal clear of
+      // a bend symbol for a turn the driver would only meet underground.
+      place(d,1,'speed',4)
+      limit=4;posted=d
+    }else{
+      place(d,1,'warning',cell,lower,!rock&&first<0)
+      if(!repeat){limit=speed;posted=d}
+      if(rock)lastRock=d
+    }
+    last=sample
   }
   for(let d=0;d<LENGTH-87;d+=14){
     const k=curve(d+3)
@@ -98,15 +140,15 @@ function survey(){
     // Keep a foot out of the narrowing wedge between the cut bank and
     // the outer lip of an abutment. Respect the remaining board spacing.
     const deck=ranges(d,bridges,24)
-    let at=d
+    let at=markerSites.get(d)??d
     if(deck&&!ranges(d,bridges,18)){
       at=d<deck[0]?deck[0]-18:deck[1]+18
     }
     const s=start||curve(at+3)>0?-1:1
     const clearance=deck?6:12
-    if(stations.has(at)||reserved(at,s,clearance)||reserved(d,s,clearance))continue
+    if(stations.has(at)||reserved(at,s,clearance))continue
     // The amber point always directs the driver toward the inside.
-    place(at,s,'chevron',s<0?1:0)
+    place(at,s,'chevron',s<0?1:0,null,s>0)
   }
 }
 survey()
@@ -134,7 +176,10 @@ for(const site of roadSigns){
       if(gap>3.64)row[offset+d]=Math.max(row[offset+d],gap+.28)
     }
   }
-  for(let d=site.d-1;d<=site.d+1;d++)row[offset+d]=Math.max(row[offset+d],abs(site.x)+site.half+.204)
+  // The bank below the coastal apex drops a full storey. A tree rooted
+  // there can reach across the marker with its first low fork.
+  const clearance=site.d===20062?1.731:site.half+.204
+  for(let d=site.d-1;d<=site.d+1;d++)row[offset+d]=Math.max(row[offset+d],abs(site.x)+clearance)
 }
 // Called after sampling each candidate, so moving a rock never re-seeds
 // the town or the rest of the hillside.

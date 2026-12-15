@@ -1,7 +1,8 @@
 // I ponti del Passo Sera. All eleven spans are authored against the same
 // elevation, heading and bank survey as the drive. See art/Viaducts.blend.
 import * as T from 'three'
-import {asset,binary} from './asset.js'
+import {binary} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {bridges,roadPoint} from './route.js'
 import {common} from './light.js'
 
@@ -321,7 +322,7 @@ export function readSurvey(buffer,material){
   }
 }
 
-export async function loadBridges(u){
+export async function loadBridges(u,images){
   const [buffer,atlas]=await Promise.all([
     binary('./models/bridges.bin').then(async response=>{
       if(!response.ok)throw Error('Bridge geometry unavailable')
@@ -330,7 +331,7 @@ export async function loadBridges(u){
       const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
       return new Response(stream).arrayBuffer()
     }),
-    new T.TextureLoader().loadAsync(asset('./surface/bridges.webp'))
+    materialImage('bridges.webp',images)
   ])
   atlas.name='Ponti / dressed masonry and weathering'
   atlas.anisotropy=4

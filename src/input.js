@@ -1,4 +1,5 @@
 import {clamp} from './route.js'
+import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
 
 const commands={
@@ -17,7 +18,7 @@ export class Input {
   constructor(app){
     this.app=app
     this.keys=new Set()
-    this.touches=new Map()
+    this.deck=new TouchDeck(app.prefs)
     this.pressed=[]
     this.pad=null
     this.feedback=new Feedback()
@@ -26,7 +27,7 @@ export class Input {
     this.values={turn:0,throttle:0,brake:0,hand:0,look:0,back:0}
     const unlock=()=>app.audio.start()
     addEventListener('keydown',e=>{
-      if(e.metaKey||e.ctrlKey||e.altKey||!app.ready)return
+      if(e.metaKey||e.ctrlKey||e.altKey||!app.ready||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
       this.controller=false
       const code=e.code
       if(!(directions[code]||commands[code]||menuKeys.has(code)&&app.menu.page))return
@@ -46,18 +47,12 @@ export class Input {
       const target=e.target.closest?.('[data-hold]')
       if(target&&!app.menu.page){
         e.preventDefault()
-        target.setPointerCapture(e.pointerId)
-        target.classList.add('pressed')
-        this.touches.set(e.pointerId,target)
+        this.deck.begin(e,target)
       }
     })
-    const release=e=>{
-      const t=this.touches.get(e.pointerId)
-      if(!t)return
-      this.touches.delete(e.pointerId)
-      t.classList.remove('pressed')
-    }
-    for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,release)
+    addEventListener('pointermove',e=>this.deck.move(e),{passive:true})
+    for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,e=>this.deck.end(e.pointerId))
+    addEventListener('resize',()=>this.deck.clear())
     addEventListener('gamepaddisconnected',()=>{this.pad=null;this.pressed=[];this.feedback.attach(null)})
     addEventListener('blur',()=>this.clear())
     addEventListener('contextmenu',e=>{if(e.target.closest?.('#touch'))e.preventDefault()})
@@ -65,8 +60,7 @@ export class Input {
   clear(){
     this.feedback.stop()
     this.keys.clear()
-    for(const t of this.touches.values())t.classList.remove('pressed')
-    this.touches.clear()
+    this.deck.clear()
     this.values.turn=this.values.throttle=this.values.brake=this.values.hand=this.values.look=this.values.back=0
   }
   read(){
@@ -90,7 +84,9 @@ export class Input {
         const active=val(i)>.52
         if(active&&!this.pressed[i]){
           this.controller=true
-          const code=app.menu.page==='photo'&&i===4?'KeyF':
+          const code=app.menu.page==='settings'&&i===4?'KeyQ':
+            app.menu.page==='settings'&&i===5?'KeyE':
+            app.menu.page==='photo'&&i===4?'KeyF':
             app.menu.page==='photo'&&i===5?'KeyG':
             app.prefs.gearbox&&!app.menu.page&&i===4?'KeyZ':
             app.prefs.gearbox&&!app.menu.page&&i===5?'KeyX':padButtons[i]
@@ -115,7 +111,7 @@ export class Input {
     }
     this.feedback.attach(app.prefs.vibration&&this.controller&&!app.menu.page?this.pad:null)
     for(const code of this.keys)apply(directions[code])
-    for(const target of this.touches.values())apply(target.dataset.hold)
+    this.deck.read(v)
     v.turn=clamp(v.turn,-1,1)
     v.look=clamp(v.look,-1,1)
     return v

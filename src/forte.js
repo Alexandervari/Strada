@@ -1,7 +1,8 @@
 // Rocca dell'Airone. One indexed mesh, shared by the road, the mirrored
 // views and the lake's separate low-frequency reflection camera.
 import * as T from 'three'
-import {asset,binary} from './asset.js'
+import {binary} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {common} from './light.js'
 
 async function readFort() {
@@ -189,10 +190,10 @@ const fragment=/*glsl*/`
   }
 `
 
-export async function loadForte(u) {
+export async function loadForte(u,images) {
   const [kit,map]=await Promise.all([
     readFort(),
-    new T.TextureLoader().loadAsync(asset('./surface/forte.webp'))
+    materialImage('forte.webp',images)
   ])
   const {site,dial,geometry,ranges,uvScale}=kit
   const root=new T.Group()

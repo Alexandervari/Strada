@@ -1,7 +1,8 @@
 // Punta Stella • final approach, lookout and rotating Fresnel lantern.
 // The meshes and hand-drawn atlas are built by art/stella.py in Blender.
 import * as T from 'three'
-import {asset,binary} from './asset.js'
+import {binary} from './asset.js'
+import {materialImage} from './surface-images.js'
 import {heading,roadPoint} from './route.js'
 import {common} from './light.js'
 
@@ -291,9 +292,9 @@ function lanternGlow(u){
   return glow
 }
 
-export async function loadStella(u){
+export async function loadStella(u,images){
   const [atlas,data]=await Promise.all([
-    new T.TextureLoader().loadAsync(asset('./surface/stella.webp')),
+    materialImage('stella.webp',images),
     binary('./models/stella.bin').then(response=>{
       if(!response.ok)throw new Error('Punta Stella geometry missing')
       return response.arrayBuffer()

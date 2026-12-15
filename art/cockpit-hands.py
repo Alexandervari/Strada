@@ -42,16 +42,21 @@ def mitt_sections(spec,s,gloved=False):
                 # The inside of the index follows the narrower Strale rim
                 # forward, making room in the crotch for the opposing pad.
                 web=(.0085 if vintage else .0033)*exp(-((a-2.8)/.639)**2-((z-.024)/.023)**2)
-                # Index and ring tendons lift the soft leather differently.
-                # Turn that surplus material into two bias folds just below
-                # the lower knuckles instead of a regularly ribbed surface.
-                hand=smooth((z+.065)/.043)*smooth((.059-z)/.02)
-                dorsal=max(0.,cos(a-4.994))**3
-                tissue=sum(v*exp(-((z-h-.0041*sin(a*2.08))/.0097)**2)
-                           for h,v in ((.04,.086),(.018,.1),(-.003,.078),(-.023,.053)))
-                fold=exp(-((z+.034-.009*sin(a*2.43))/.0057)**2)
-                fold+=.67*exp(-((z+.047+.004*cos(3*a))/.0049)**2)
-                ridge+=dorsal*((tissue-.074)*hand-.061*fold)
+                # The knuckles fan out from the wrist into four flexed
+                # fingers. Keep the index high at the paddle and bring the
+                # two smaller knuckles around the outside of the grip.
+                reach=smooth((z+.056)/.022)*smooth((.058-z)/.012)
+                dorsal=max(0.,cos(a-5.523))**2.3
+                wrist=max(0.,cos(a-4.82))**2
+                roll=.0037*sin(a+.197)
+                bones=((.042,.231,.0094),(.02,.235,.0091),(-.003,.211,.0087),(-.024,.174,.0084))
+                tissue=sum(v*exp(-((z-h-roll)/spread)**2) for h,v,spread in bones)
+                fold=exp(-((z+.032-.008*sin(a*2.43))/.0051)**2)
+                fold+=.794*exp(-((z+.045+.004*cos(3*a))/.0047)**2)
+                ridge+=dorsal*(tissue-.106)*reach-wrist*.074*fold
+                # Broad flexor pad on the little-finger side. Return to the
+                # original profile before reaching the sealed thumb web.
+                ridge+=.067*max(0.,cos(a-5.966))**3*exp(-((z+.018)/.031)**2)
             else:
                 # The cuff is a bias cut round the wrist. Its inboard edge
                 # dips under the palm, leaving the raised wrist bone clear.
@@ -290,24 +295,28 @@ def gloves():
         palm=mitt_sections(palm_shape,s,True)
         with part(tag+' | palm, underlay, thumb gusset',group=3):
             joined_palm(palm,s)
-            # Single inset of softer hide over the metacarpals. Round
-            # both ends, keeping the panel level with the glove perimeter.
+            # A flexible knuckle shield wraps from the dorsal panel around
+            # the outer edge. Bury its returns in the hide so the silhouette
+            # stays closed as the raised wrist turns away from the driver.
             rows=[]
-            length=[0.]
             width=8
-            for j,p in enumerate(palm[2:-3]):
-                t=j/(len(palm)-6)
-                centre=4.884+.153*sin(t*pi)+.218*t
-                half=.373-.192*smooth((t-.805)/.195)-.128*smooth((.154-t)/.154)
+            for j,p in enumerate(palm[5:-2]):
+                t=j/(len(palm)-8)
+                ends=smooth(t/.215)*smooth((1.-t)/.171)
+                centre=5.091+.187*t+.104*sin(pi*t)
+                half=.174+.368*ends
                 row=[]
-                for i,a in enumerate(arc(width,centre-half,centre+half)):
-                    lift=.00053+.00061*sin(pi*t)**2*sin(pi*i/width)**2
-                    row.append(p(a)+V((s*cos(a),sin(a),.11))*lift)
-                if j:length.append(length[-1]+(row[4]-rows[-1][4]).length)
+                for i,u in enumerate((0.,.042,.135,.316,.5,.658,.862,.956,1.)):
+                    a=centre+half*(2*u-1.)
+                    lift=-.000312+smooth(min(t,1.-t)/.062)*smooth(min(u,1.-u)/.067)*.00145
+                    lift+=.00059*sin(pi*t)**2*sin(pi*u)**2
+                    row.append(p(a)+V((s*cos(a),sin(a),.067))*lift)
                 rows.append(row)
-            grid(rows,GLOVE_PAD,rev=s<0,uv=lambda i,j:(.023*i/width,length[j]))
-            # One subdued side fold at the palm return.
-            tube([p(5.694)+V((s*.00015,-.00008,0)) for p in palm[1:-4]],
+            cross=[along(row) for row in rows]
+            length=along([row[width//2] for row in rows])
+            grid(rows,GLOVE_PAD,rev=s<0,uv=lambda i,j:(cross[j][i],length[j]))
+            # The gusset sits between the padded back and curled fingers.
+            tube([p(6.018)+V((s*.00015,-.00008,0)) for p in palm[4:-4]],
                  .00041,GLOVES_WELT,n=4)
         with part(tag+' | four curled fingers, knuckle guards',group=3):
             for i,(z,radius) in enumerate(((.042,.01175),(.0196,.0117),(-.0038,.0112),(-.025,.0099))):
@@ -355,23 +364,36 @@ def gloves():
                 (-.099,.224,-.091,.0356,.0329,.006),
                 (-.091,.221,-.087,.034,.032,.006),
                 (-.082,.218,-.083,.0335,.0317,.006),
-                (-.072,.214,-.078,.0331,.0305,.009),
-                (-.069,.213,-.076,.0328,.0299,.011),
-                (-.062,.210,-.073,.0317,.0288,.014),
+                (-.079,.217,-.082,.0332,.0315,.006),
+                (-.071,.214,-.077,.0328,.0307,.007),
+                (-.063,.21,-.073,.0326,.0303,.008),
+                (-.059,.208,-.07,.0327,.03,.008),
+                (-.057,.207,-.069,.0328,.03,.009),
+                (-.054,.205,-.067,.0331,.0294,.01),
+                (-.052,.204,-.066,.0328,.0289,.011),
+                (-.051,.204,-.065,.0318,.0277,.011),
+                (-.052,.204,-.064,.0296,.0247,.012),
             ],s)
             def cuff(j,i):
                 if j<12:return FABRIC
-                if j in (12,16,17):return GLOVE_DARK
-                if j in (13,14,15,20,21,22):return GAUNTLET
+                if j in (12,16,17,25,28):return GLOVE_DARK
+                if j in (13,14,15,20,21,22,23,24):return GAUNTLET
                 return GLOVE
             grid([[p(a) for a in arc(22)[:-1]] for p in sleeve],cuff,close=True,caps=True,rev=s<0)
-            # Wrap the wrist closure back onto its lower lip, with no
-            # separate logo or contrasting bands on the visible surface.
+            # Fold the closure back over the gathered part of the cuff.
+            # Its U coordinates are negative to identify the strap in the
+            # material shared with the knuckle shield above.
             band=[]
-            for j,p in enumerate(sleeve[17:22]):
-                scale=(.001,.00182,.00191,.00174,.00039)[j]
+            for j,p in enumerate(sleeve[19:26]):
+                t=j/6
+                roll=sin(pi*t)
+                scale=(-.00035,.00102,.00162,.00208,.00177,.00093,-.00039)[j]
                 row=[]
-                for a in arc(13,3.951+.057*j,5.878-.042*j):
-                    row.append(p(a)+V((s*cos(a),sin(a),.125))*scale)
+                for u in (0.,.026,.082,.14,.21,.29,.37,.45,.53,.61,.69,.77,.85,.928,.976,1.):
+                    a=mix(3.834-.146*roll,5.889+.114*roll,u)
+                    height=mix(-.00029,scale,smooth(min(u,1.-u)/.046))
+                    row.append(p(a)+V((s*cos(a),sin(a),.109))*height)
                 band.append(row)
-            grid(band,GAUNTLET,rev=s<0)
+            cross=[along(row) for row in band]
+            length=along([row[8] for row in band])
+            grid(band,GLOVE_PAD,rev=s<0,uv=lambda i,j:(-.001-cross[j][i],length[j]))

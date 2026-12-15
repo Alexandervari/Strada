@@ -11,7 +11,7 @@ const modulePath=html.match(/<script[^<>]*src="\.\/(assets\/[^"]+?\.js)"/)?.[1]
 const stylesPath=html.match(/<link[^<>]*href="\.\/(assets\/[^"]+?\.css)"/)?.[1]
 if(!modulePath||!stylesPath)throw Error('Missing production files. Run the Vite build first.')
 const css=await readFile('dist/'+stylesPath,'utf8')
-const licence=await readFile('node_modules/three/LICENSE','utf8')
+const licence=await readFile('node_modules/three/LICENSE','utf8')+'\nQR Code Generator\n'+await readFile('QR-LICENSE.txt','utf8')
 // The first plate is visible even as the browser parses the offline archive.
 const poster='data:image/webp;base64,'+(await readFile('dist/plates/2.webp')).toString('base64')
 const initial=html.replace(/src="\.?\/plates\/2\.webp"/,'src="'+poster+'"').replace(/<script[^<>]*src="\.\/assets\/[^"]+?\.js"><\/script>/,'')

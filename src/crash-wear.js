@@ -79,7 +79,7 @@ function tyre(fx,entry,i,dt,player){
   if(damage<.579)return
   const speed=abs(state.vel??state.speed??0)
   const motion=smooth(2.1,19.5,speed)
-  const contact=state.ride?.wheels?.[i]
+  const contact=(state.visualRide??state.ride)?.wheels?.[i]
   const load=contact?.load??.25
   const flat=Number.isFinite(contact?.pressure)?max(1-contact.pressure,smooth(.773,.975,damage)):1
   const rolling=smooth(.579,.966,damage)*motion*smooth(.018,.26,load)*(.176+.824*flat)
@@ -88,13 +88,14 @@ function tyre(fx,entry,i,dt,player){
   if(heat<.13)return
   const rate=(player?1:.58)*(1-.633*fx.wet)
   entry.smoke[i]+=heat*dt*5.32*rate
-  entry.chips[i]+=heat*motion*dt*1.93*rate*smooth(.731,.943,damage)
+  const torn=!!(contact?.burst||state.tyres&(1<<i))
+  entry.chips[i]+=heat*motion*dt*(torn?6.37:1.93)*rate*smooth(.731,.943,damage)
   // Hard contact at the rim is intermittent and tied to the same rolling
   // flat spot used by the tyre solver. A stationary flat throws no sparks.
   const wheel=panel.car.rims[(i+2)%4]
   const phase=wheel.rotation.x
   const bare=smooth(.879,.977,damage)*motion*smooth(.368,.983,sin(-phase))*smooth(.651,.94,flat)
-  entry.spark[i]+=bare*dt*14.8*rate
+  entry.spark[i]+=bare*dt*(torn?43.2:14.8)*rate
   if(entry.smoke[i]<1&&entry.spark[i]<1&&entry.chips[i]<1)return
   const side=i%2?1:-1
   const e=tyreBody(panel.car,state,wheel,side,heat)
@@ -129,12 +130,7 @@ export class WearTrails{
     if(all)this.sources.clear()
     else this.sources.delete(player)
   }
-  strike(panel,state,f,time,fire){
-    const engine=state.engineDamage??0
-    const front=f.pz<-.932&&f.load>7.23
-    const rear=f.pz>.61&&f.load>8.66
-    const tyres=state.tyreDamage?.some(d=>d>.435)
-    if(!front&&!rear&&!tyres&&engine<.349)return
+  contact(panel,state){
     let row=this.sources.get(panel)
     if(!row){
       row={panel,state,fireUntil:0,oil:null,water:null,
@@ -142,6 +138,50 @@ export class WearTrails{
         chips:new Float32Array(4),spark:new Float32Array(4)}
       this.sources.set(panel,row)
     }
+    return row
+  }
+  burst(fx,panel,state,mask,player=true,emit=true){
+    const row=this.contact(panel,state)
+    const car=panel.car
+    panel.pressure(state)
+    car.updateWorldMatrix(true,false)
+    up.set(0,1,0).applyQuaternion(car.quaternion)
+    forward.set(0,0,-1).applyQuaternion(car.quaternion)
+    for(let i=0;i<4;i++){
+      if(!(mask&(1<<i)))continue
+      const w=state.ride?.wheels?.[i]
+      const wheel=car.rims[(i+2)%4]
+      const side=i%2?1:-1
+      const speed=abs(state.vel??state.speed??0),rolling=smooth(.3,21,speed)
+      row.temp[i]=.36+.44*rolling
+      if(!emit||w?.burstAge>.35)continue
+      across.set(1,0,0).applyQuaternion(car.quaternion)
+      const e=tyreBody(car,state,wheel,side,1)
+      e.p.addScaledVector(e.u,.119)
+      e.casing=true
+      e.lift=1.5
+      e.normalCarry=1.29+1.14*rolling
+      e.contact.dv=6+rolling*7
+      const count=min(fx.fragments.capacity-fx.fragments.active.length-6,player?15:9)
+      if(count>0)fx.emitShards(e,count,false,true)
+      const r=fx.rng
+      for(let j=0;j<(player?5:3)&&fx.plumes.active.length<fx.plumes.capacity-5;j++){
+        const drift=e.v.clone().multiplyScalar(.13+.29*r())
+        drift.addScaledVector(e.n,.48+1.86*r()).addScaledVector(up,.38+1.23*r())
+        const cloud=fx.cloud(e.p,drift,.29+.3*r(),.36+.4*r(),0,.47+.19*r(),.32-.09*fx.wet,false,j*.014)
+        cloud.kind='belt'
+        cloud.drag=1.62
+        groundCloud(cloud,car)
+      }
+    }
+  }
+  strike(panel,state,f,time,fire){
+    const engine=state.engineDamage??0
+    const front=f.pz<-.932&&f.load>7.23
+    const rear=f.pz>.61&&f.load>8.66
+    const tyres=state.tyreDamage?.some(d=>d>.435)
+    if(!front&&!rear&&!tyres&&engine<.349)return
+    const row=this.contact(panel,state)
     if(fire)row.fireUntil=time+2.617
     if(front){
       const steam=smooth(7.23,18.19,f.load)*(1-.49*f.shear)
@@ -158,14 +198,14 @@ export class WearTrails{
     const delta=dt>.35?0:min(.097,dt)
     for(const [panel,row] of this.sources){
       const {state}=row
-      if(panel.disposed||state.active===false||!panel.damaged){
+      if(panel.disposed||state.active===false||!panel.damaged&&!state.tyres&&!state.ride?.burstMask){
         this.sources.delete(panel)
         continue
       }
       const car=panel.car
       if(!car)continue
       const player=state===s
-      if(player)panel.pressure(s)
+      if(player||state.remote)panel.pressure(state)
       if(!player&&abs(state.d-s.d)>61)continue
       if(delta>0){
         car.shell.updateWorldMatrix(true,false)

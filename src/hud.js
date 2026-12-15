@@ -1,4 +1,6 @@
 import {icon} from './icons.js'
+import {tyreMessage} from './casing.js'
+import {touchLayout,setTouch} from './touch.js'
 import {Chart} from './chart.js'
 import {timeToRepair} from './incident.js'
 import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js'
@@ -20,6 +22,17 @@ const waypoint=`<svg viewBox="0 0 24 24" fill="none" class="waypoint" aria-hidde
   <path d="M12 8.95 15.05 12 12 15.05 8.95 12Z" fill="currentColor"/>
 </svg>`
 
+// Picture the car looking forward. Keep an individual marker even if two
+// tyres fail at once and the text has switched to a count.
+function axleDiagram(mask,ruptured){
+  let wheels=''
+  for(let i=0;i<4;i++){
+    const ink=ruptured&(1<<i)?'#ff6246':mask&(1<<i)?'#ffc552':'#b0bdc0'
+    wheels+='<rect x="'+(i%2?17.1:.9)+'" y="'+(i<2?3.5:18.5)+'" width="4" height="8" rx="1.25" fill="'+ink+'"/>'
+  }
+  return '<svg class="axle" viewBox="0 0 22 30" aria-hidden="true"><path fill="none" stroke="#dce8e7" stroke-width="1.2" stroke-linejoin="round" d="M7 25.5V6Q7 2 11 2T15 6V25.5Q15 28 11 28T7 25.5ZM7.3 10H15M7.3 21H15"/>'+wheels+'</svg>'
+}
+
 export class HUD{
   constructor(onAction){
     const hud=this.root=$('hud')
@@ -29,6 +42,7 @@ export class HUD{
         <div class="routeUnit">
           <div class="objectiveTitle"><span id="place"></span><span class="trackRule"><i id="progress"></i></span></div>
           <div class="nextLeg">`+waypoint+`<span id="next"></span><span id="remain">4.0 km</span></div>
+          <div id="partner" hidden></div>
           <div class="now" id="now" role="status"></div>
         </div>
       </div>
@@ -38,6 +52,7 @@ export class HUD{
           <small id="rival"></small><small id="penalty"></small>
         </aside>
         <div class="quick">
+          <button class="tapCamera" data-hold="back" aria-label="Hold for rear view">`+icon('rear',18)+`</button>
           <button class="tapCamera" data-do="camera" aria-label="Change camera">`+icon('view',18)+`</button>
           <button data-do="sound" id="sound" aria-label="Toggle audio" title="Toggle audio · M"></button>
           <i></i>
@@ -54,12 +69,9 @@ export class HUD{
         <span id="units">km/h</span>
         <div class="assists"><span id="abs">ABS</span><span id="driveMode">Tour</span><span id="tcs">TCS</span></div>
       </div>
+      <strong id="duoCount" hidden aria-live="polite"></strong>
       <button class="signal" id="signal" aria-live="polite" data-do="recover" hidden disabled></button>
-      <div id="touch">
-        <div class="touchSteer"><button data-hold="left" aria-label="Left">`+icon('left',31)+`</button><button data-hold="right" aria-label="Right">`+icon('arrow',31)+`</button></div>
-        <div class="touchShift" id="paddles" hidden><button data-do="downshift" aria-label="Shift down">−</button><button data-do="upshift" aria-label="Shift up">+</button></div>
-        <div class="touchDrive"><button data-hold="hand" aria-label="Handbrake">`+icon('brake',24)+`</button><button data-hold="brake">BRAKE</button><button data-hold="throttle">GAS</button></div>
-      </div>`
+      `+touchLayout()
     this.chart=new Chart()
     this.drawMap=compass($('map'),this.chart)
     this.redline=7850
@@ -76,12 +88,19 @@ export class HUD{
     $('units').textContent=p.imperial?'mph':'km/h'
     $('fps').hidden=!p.fps
     $('paddles').hidden=!p.gearbox
+    setTouch(this.root,p)
     this.imperial=p.imperial
     this.compact=p.layout===1
     this.root.classList.toggle('compact',this.compact)
     this.root.querySelector('.instruments').hidden=p.camera===4
     this.dialVisible=p.camera!==4
     this.nextMap=0
+  }
+  peer(value){
+    const partner=$('partner')
+    text(partner,value)
+    partner.hidden=!value
+    if(!value)$('duoCount').hidden=true
   }
   toast(value,seconds=2){
     text($('now'),value)
@@ -163,15 +182,28 @@ export class HUD{
     }
     const fade=Math.max(s.ride?.frontFade??0,s.ride?.rearFade??0)
     this.hot=fade>(this.hot?.054:.124)
-    const mechanical=!!(s.engineDamage>.27||s.tyreDamage?.some(w=>w>.38))
-    const hint=this.isTouch.matches?'   ·   Tap to repair':'   ·   R to repair'
-    const note=s.wrecked?'Recovering in '+Math.max(1,Math.ceil(timeToRepair(s)))+' s'+hint:
-      this.hot?'Brake temperature high':mechanical?'Damage'+hint:''
-    if(note!==this.announce){
-      this.announce=note
+    const tyre=tyreMessage(s)
+    const mechanical=!!(tyre||s.engineDamage>.27||s.tyreDamage?.some(w=>w>.38))
+    const touch=this.isTouch.matches
+    const repair=!!(s.wrecked||tyre||mechanical&&!this.hot)
+    const note=s.wrecked?'Recovering in '+Math.max(1,Math.ceil(timeToRepair(s)))+' s':
+      tyre||(this.hot?'Brake temperature high':mechanical?(s.engineDamage>.27?'Engine damage':'Wheel damage'):'')
+    let mask=s.ride?.burstMask||0
+    if(note)for(let i=0;i<4;i++)if(s.tyreDamage?.[i]>.38||s.ride?.wheels[i]?.pressure<.81)mask|=1<<i
+    const burst=s.ride?.burstMask||0
+    const key=note?note+','+mask+','+burst+','+touch:''
+    if(key!==this.announce){
+      this.announce=key
       const el=$('signal')
-      text(el,note);el.hidden=!note
-      el.disabled=!(s.wrecked||mechanical&&!this.hot)
+      el.hidden=!note
+      el.disabled=!repair
+      if(!note){el.textContent='';el.removeAttribute('aria-label');return}
+      // Only fixed HUD copy and locally computed numerical values are drawn.
+      const mark=mask?axleDiagram(mask,burst):icon(this.hot&&!repair?'brake':'car',22)
+      const hint=touch?'Tap to repair':'Press R to repair'
+      el.setAttribute('aria-label',note+(repair?'. '+hint:''))
+      el.classList.toggle('severe',!!burst||s.wrecked)
+      el.innerHTML=mark+'<span><b>'+note+'</b>'+(repair?'<small>'+hint+'</small>':'')+'</span>'
     }
   }
 }
