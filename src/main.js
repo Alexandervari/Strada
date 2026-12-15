@@ -117,13 +117,14 @@ export class Strada {
       if(staging)this.installStudio()
     }
     if(!staging)requestAnimationFrame(this.frame)
-    addEventListener('pagehide',()=>this.journey.checkpoint(this.state,true))
+    const checkpoint=()=>this.state.pair?this.duo.checkpoint():this.journey.checkpoint(this.state,true)
+    addEventListener('pagehide',checkpoint)
     addEventListener('resize',()=>{this.plan=null;this.quality();game.resize();this.invalidate()})
     document.addEventListener('fullscreenchange',()=>{
       if(this.menu.page==='settings')this.menu.build()
     })
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden)this.journey.checkpoint(this.state,true)
+      if(document.hidden)checkpoint()
       if(document.hidden&&this.state.started&&!this.menu.page&&!staging)this.menu.show('pause')
       this.audio.sleep(document.hidden)
       this.last=0

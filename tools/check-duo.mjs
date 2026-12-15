@@ -212,10 +212,21 @@ export async function playDuo({origin,host,root='dist',relay=false,live=false,re
     await wait(page2,()=>!state.pair.peer.paused)
     if(reload){
       phase='reconnect after reload'
-      await page2.reload({waitUntil:'domcontentloaded',timeout:60000})
-      await ready(page2)
+      // Stop exactly where the player lets go, including in the interval
+      // between two direct-channel heartbeats to the server.
+      const refreshing=reload==='host'?page1:page2
+      if(refreshing===page1)await refreshing.locator('[data-do="pause"]').tap()
+      else await refreshing.keyboard.press('Escape')
+      await wait(refreshing,()=>app.menu.page==='pause')
+      const before=await view(refreshing)
+      await refreshing.reload({waitUntil:'domcontentloaded',timeout:60000})
+      await ready(refreshing)
       await gate(page2);await gate(page1)
-      console.log('Reloaded same seat',await view(page2))
+      const after=await view(refreshing)
+      console.log('Reloaded same seat',before.d,after)
+      assert(Math.abs(before.d-after.d)<.15,'Lost the position of the parked car on reload')
+      assert.equal(after.vel,0)
+      assert.deepEqual(after.cars,before.cars)
     }
     if(!live&&impact){
       phase='shared impacts and repair'
@@ -248,5 +259,10 @@ export async function playDuo({origin,host,root='dist',relay=false,live=false,re
     local?.close()
   }
 }
-if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
-  await playDuo({manual:process.argv.includes('--code'),same:process.argv.includes('--same'),retina:process.argv.includes('--retina'),impact:process.argv.includes('--impact'),relay:process.argv.includes('--relay'),reload:process.argv.includes('--reload'),root:process.env.WEB_ROOT||'dist'})
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  const flag=name=>process.argv.includes('--'+name)
+  await playDuo({
+    manual:flag('code'),same:flag('same'),retina:flag('retina'),impact:flag('impact'),
+    relay:flag('relay'),reload:flag('reload-host')?'host':flag('reload'),root:process.env.WEB_ROOT||'dist'
+  })
+}

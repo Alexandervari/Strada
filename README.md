@@ -43,7 +43,9 @@ The public site is open for solo driving. A private host pass unlocks one invita
 
 The two cars share the weather, lighting and road. Each driver chooses their own camera, controls, graphics and units. AI traffic and crash slow motion are off for this mode. The game uses a direct WebRTC connection when available, with Cloudflare STUN for connection discovery. Connection setup can reveal network addresses to the other driver. There is no voice chat. On networks that block the direct connection, the game switches to a slower same-origin relay.
 
-The invitation lasts 15 minutes. A session expires after two hours from creation or two minutes without a heartbeat from either active seat. Refreshing the same tab can restore that seat while it is valid. The service stores one room record with hashed credentials, connection times, the four-digit check, encrypted connection offers and each car’s latest snapshot. It keeps no driving history. Leaving removes the record. An expired record is inaccessible and is overwritten by the next room. **Remember this device** saves the host pass in this browser. **Forget host pass** removes the saved copy from the current browser and tab.
+The invitation lasts 15 minutes. A session expires after two hours from creation or two minutes without a heartbeat from either active seat. Refreshing the same tab can restore that seat while it is valid. When the page is hidden, the tab saves the last car snapshot in session storage. After a reload, the car restarts parked at the latest valid position from the tab or server. **Remember this device** saves the host pass in this browser. **Forget host pass** removes the saved copy from the current browser and tab.
+
+The service stores one room record with hashed credentials, connection times, the four-digit check, encrypted connection offers and each car’s latest snapshot. It keeps no driving history. Leaving removes the record. An expired record is inaccessible and is overwritten by the next room.
 
 ### Garage
 
@@ -117,7 +119,7 @@ node tools/check-link.mjs
 # Phone and desktop menus, audio sliders, touch layout and QR code size
 node tools/check-interface.mjs
 # Manual invitation entry, same-model cars, high-DPI phone, collision and repair
-node tools/check-duo.mjs --same --code --retina --impact
+node tools/check-duo.mjs --same --code --retina --reload-host --impact
 # Server relay without WebRTC, reload during play, impact and tyre damage
 node tools/check-duo.mjs --relay --reload --impact
 ```

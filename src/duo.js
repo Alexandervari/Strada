@@ -124,8 +124,17 @@ export class Duo{
       if(!this.link||this.link===l){this.busy=false;this.refresh(true)}
     }
   }
+  checkpoint(){
+    const {state,prefs}=this.app,l=this.link
+    if(!state.pair||!l?.running||!l.start)return
+    // On the direct route the server copy can lag a few seconds. This is
+    // only a position hint for this tab, never an alternative to admission.
+    const parked=state.pair.frame(state,prefs,l.clock,true)
+    if(readFrame(parked))remember('sessionStorage',roomStore,JSON.stringify({...l.identity,parked}))
+  }
   enter(row){
-    const a=this.app,s=a.state,l=this.link,prev=readFrame(row.mine)
+    const a=this.app,s=a.state,l=this.link
+    const prev=restorePosition(row.mine,this.resume,l)
     const station=prev?clamp(prev.d,0,LENGTH-10):row.setup.sector*STAGE
     s.pair=new RoadPair(l.seat,row.setup.motion)
     if(prev)s.pair.resume(prev)
@@ -336,4 +345,13 @@ export class Duo{
     const out=$('inviteUrl')
     if(out&&this.link)out.value=this.invitation
   }
+}
+
+export function restorePosition(mine,saved,link){
+  const server=readFrame(mine)
+  if(!saved||saved.key!==link.key||saved.code!==link.code||saved.seat!==link.seat)return server
+  const tab=readFrame(saved.parked)
+  if(!tab?.paused||tab.stamp<link.start-5000||tab.stamp>link.clock+1500)return server
+  if(server&&(server.stamp>=tab.stamp||server.life>tab.life))return server
+  return tab
 }

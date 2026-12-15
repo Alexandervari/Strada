@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Drive,TICK} from '../src/drive.js'
 import {RoadPair,readFrame} from '../src/road-pair.js'
+import {restorePosition} from '../src/duo.js'
 import {lineup} from '../src/motor.js'
 import {arrival,newRoom,newTicket,normalizeCode,roomText,validTicket} from '../src/private-link.js'
 
@@ -17,6 +18,22 @@ function player(seat,id){
   return s
 }
 const send=(s,t,paused=false)=>s.pair.frame(s,settings,t,paused)
+test('A tab can resume at a fresher position between heartbeats only for the same authenticated seat',()=>{
+  const s=player(1,1),identity={key:newTicket(),code:newRoom(),seat:1}
+  const link={...identity,start:5000,clock:14750}
+  const recent=send(s,10000)
+  s.d+=92
+  const tab={...identity,parked:send(s,13000,true)}
+  assert.equal(restorePosition(recent,tab,link).d,s.d)
+  assert.equal(restorePosition(null,tab,link).d,s.d)
+  for(const delta of [{key:newTicket()},{code:newRoom()},{seat:0},{parked:'bad'},{parked:send(s,14000)}]){
+    assert.equal(restorePosition(recent,{...tab,...delta},link).d,s.d-92)
+  }
+  assert.equal(restorePosition(recent,tab,{...link,clock:8500}).d,s.d-92)
+  assert.equal(restorePosition(recent,tab,{...link,start:20000}).d,s.d-92)
+  s.d++
+  assert.equal(restorePosition(send(s,14200),tab,link).d,s.d)
+})
 test('Invite parsing validates the entire fragment and keeps host and seat keys distinct',()=>{
   for(let n=0;n<100;n++){
     const c=newRoom(),h=newTicket()
