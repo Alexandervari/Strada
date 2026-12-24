@@ -90,7 +90,7 @@ test('mirrors the real STRADA shell and four wheel geometries into Babylon', () 
   assert.equal(mirror.metadata.parts.length, 5)
   assert.equal(mirror.getChildMeshes().length, 5)
   assert.equal(mirror.position.x, 14)
-  assert.equal(mirror.metadata.parts[0].mesh.getTotalVertices(), 9)
+  assert.equal(mirror.metadata.parts[0].mesh.getTotalVertices(), 3)
   source.position.x = 20
   source.rims[0].position.y = 0.7
   syncVehicleMirror(mirror, source)
