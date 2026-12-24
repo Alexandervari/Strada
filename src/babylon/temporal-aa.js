@@ -1,3 +1,4 @@
+import '@babylonjs/core/Engines/Extensions/engine.multiRender.js'
 import { TAARenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/taaRenderingPipeline.js'
 
 function clamp(value, min, max) {
