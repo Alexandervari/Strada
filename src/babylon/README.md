@@ -24,7 +24,11 @@ The environment reflection probe follows the vehicle rather than the chase camer
 
 ## Post-processing
 
-The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports will be introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
+The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports are introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
+
+`color-grading.js` is the first isolated post-process. It ports only the source renderer's contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain. It reads dusk/rain/time from the existing STRADA frame state. It does not include bloom, glare, fog, motion blur, depth of field or temporal reconstruction. The pass is attached only to the optional Babylon camera and is disposed with the bridge.
+
+Next passes remain intentionally separate: bloom/glare extraction and scattering, motion blur, depth of field, then depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
 
 ## Live application boundary
 
