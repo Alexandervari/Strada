@@ -58,6 +58,10 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
 
+if (!Effect.ShadersStore[shaderKey]) {
+  Effect.ShadersStore[shaderKey] = fragmentShader
+}
+
 export class BabylonDepthOfField {
   constructor(scene, camera, engine, options = {}) {
     if (!scene || !camera || !engine) {
