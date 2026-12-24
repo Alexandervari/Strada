@@ -7,6 +7,7 @@ import {
   disposeBabylonLighting
 } from './lighting.js'
 import { BabylonEffects } from './effects.js'
+import { BabylonBloom } from './bloom.js'
 import { BabylonColorGrading } from './color-grading.js'
 
 export class BabylonSceneBridge {
@@ -21,6 +22,7 @@ export class BabylonSceneBridge {
     this.lighting = null
     this.reflections = null
     this.effects = null
+    this.bloom = null
     this.colorGrading = null
     this.disposed = false
   }
@@ -32,6 +34,7 @@ export class BabylonSceneBridge {
     this.lighting = createBabylonLighting(scene, this.options.lighting)
     this.reflections = createBabylonReflections(scene, this.materials, this.options.reflections)
     this.effects = new BabylonEffects(scene, this.options.effects)
+    this.bloom = new BabylonBloom(scene, this.runtime.camera, this.options.bloom)
     this.colorGrading = new BabylonColorGrading(scene, this.runtime.camera, this.runtime.engine, this.options.colorGrading)
     return this
   }
@@ -83,6 +86,7 @@ export class BabylonSceneBridge {
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
     syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle)
     const dusk = environment.uniforms?.dusk?.value ?? environment.uniforms?.dusk ?? 0
+    this.bloom?.update({ dusk, rain: environment.rain })
     this.colorGrading?.update({ dusk, rain: environment.rain, time: environment.time })
     this.effects?.update({
       camera: this.runtime.camera,
@@ -113,6 +117,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.effects?.dispose()
     this.effects = null
+    this.bloom?.dispose()
+    this.bloom = null
     this.colorGrading?.dispose()
     this.colorGrading = null
     disposeBabylonLighting(this.lighting, this.reflections)
