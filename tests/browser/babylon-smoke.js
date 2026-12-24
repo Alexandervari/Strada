@@ -1,12 +1,10 @@
-import { Engine } from '@babylonjs/core/Engines/engine.js'
-import { Scene } from '@babylonjs/core/scene.js'
-import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js'
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
+import { createBabylonRuntime } from '../../src/babylon/runtime.js'
 import { BabylonTemporalAA } from '../../src/babylon/temporal-aa.js'
 import { BabylonBloom } from '../../src/babylon/bloom.js'
 import { BabylonColorGrading } from '../../src/babylon/color-grading.js'
@@ -15,6 +13,7 @@ import { BabylonMotionBlur } from '../../src/babylon/motion-blur.js'
 import { BabylonDepthOfField } from '../../src/babylon/depth-of-field.js'
 
 const result = window.__babylonSmoke = { done: false, ok: false, errors: [] }
+let runtime
 let engine
 let scene
 let temporalAA
@@ -26,21 +25,21 @@ let depthOfField
 
 try {
   const canvas = document.getElementById('renderCanvas')
-  engine = new Engine(canvas, true, {
-    antialias: false,
-    adaptToDeviceRatio: false,
-    powerPreference: 'high-performance',
-    preserveDrawingBuffer: true
+  runtime = await createBabylonRuntime(canvas, undefined, {
+    preferWebGPU: true,
+    allowWebGL: true,
+    engineOptions: {
+      antialias: false,
+      adaptToDeviceRatio: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    }
   })
-  scene = new Scene(engine)
+  engine = runtime.engine
+  scene = runtime.scene
+  const camera = runtime.camera
   scene.useRightHandedSystem = true
   scene.clearColor.set(0.035, 0.047, 0.063, 1)
-
-  const camera = new FreeCamera('smoke-camera', new Vector3(0, 2.4, -7), scene)
-  camera.setTarget(Vector3.Zero())
-  camera.minZ = 0.08
-  camera.maxZ = 6600
-  scene.activeCamera = camera
 
   // Babylon TAA must be attached before every other post-process.
   temporalAA = new BabylonTemporalAA(scene, camera)
@@ -80,10 +79,10 @@ try {
     aspect: 960 / 540
   })
 
-  for (let frame = 0; frame < 4; frame++) scene.render()
+  for (let frame = 0; frame < 4; frame++) runtime.render()
 
   result.ok = true
-  result.backend = 'webgl'
+  result.backend = runtime.backend
   result.webgl2 = !!engine.getCaps().texelFetch
   result.prepass = !!scene.prePassRenderer
   result.stages = ['temporal-aa', 'bloom', 'color-grading', 'glare', 'motion-blur', 'depth-of-field']
@@ -97,7 +96,6 @@ try {
   try { glare?.dispose() } catch (error) { result.errors.push(String(error)) }
   try { colorGrading?.dispose() } catch (error) { result.errors.push(String(error)) }
   try { bloom?.dispose() } catch (error) { result.errors.push(String(error)) }
-  try { scene?.dispose() } catch (error) { result.errors.push(String(error)) }
-  try { engine?.dispose() } catch (error) { result.errors.push(String(error)) }
+  try { runtime?.dispose() } catch (error) { result.errors.push(String(error)) }
   result.done = true
 }
