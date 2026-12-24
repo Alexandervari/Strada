@@ -1,9 +1,9 @@
-import { Engine } from '@babylonjs/core/Engines/engine'
-import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine'
-import { Scene } from '@babylonjs/core/scene'
-import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
-import { Vector3 } from '@babylonjs/core/Maths/math.vector'
-import { Color4 } from '@babylonjs/core/Maths/math.color'
+import { Engine } from '@babylonjs/core/Engines/engine.js'
+import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine.js'
+import { Scene } from '@babylonjs/core/scene.js'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Color4 } from '@babylonjs/core/Maths/math.color.js'
 
 const BabylonCore = { Engine, WebGPUEngine, Scene, FreeCamera, Vector3, Color4 }
 
