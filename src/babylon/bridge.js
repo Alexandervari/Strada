@@ -1,6 +1,12 @@
 import { createBabylonRuntime } from './runtime.js'
 import { createRoadMaterials, createBabylonRoadChunk, disposeBabylonRoadChunk } from './road.js'
 import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera } from './vehicle.js'
+import {
+  createBabylonLighting, syncBabylonLighting, registerBabylonShadowCasters,
+  unregisterBabylonShadowCasters, createBabylonReflections, syncBabylonReflections,
+  disposeBabylonLighting
+} from './lighting.js'
+import { BabylonEffects } from './effects.js'
 
 export class BabylonSceneBridge {
   constructor(canvas, options = {}) {
@@ -11,29 +17,41 @@ export class BabylonSceneBridge {
     this.chunks = new Map()
     this.vehicle = null
     this.sourceVehicle = null
+    this.lighting = null
+    this.reflections = null
+    this.effects = null
     this.disposed = false
   }
 
   async initialize() {
     this.runtime = await createBabylonRuntime(this.canvas, undefined, this.options)
-    this.materials = createRoadMaterials(this.runtime.scene)
+    const scene = this.runtime.scene
+    this.materials = createRoadMaterials(scene)
+    this.lighting = createBabylonLighting(scene, this.options.lighting)
+    this.reflections = createBabylonReflections(scene, this.materials, this.options.reflections)
+    this.effects = new BabylonEffects(scene, this.options.effects)
     return this
   }
 
   setRoadChunk(index, packets) {
     if (!this.runtime || this.disposed) return
     const previous = this.chunks.get(index)
-    if (previous) disposeBabylonRoadChunk(previous)
+    if (previous) {
+      unregisterBabylonShadowCasters(this.lighting, previous)
+      disposeBabylonRoadChunk(previous)
+    }
     const chunk = createBabylonRoadChunk(this.runtime.scene, packets, {
       start: index,
       materials: this.materials
     })
     this.chunks.set(index, chunk)
+    registerBabylonShadowCasters(this.lighting, chunk, true)
   }
 
   removeRoadChunk(index) {
     const chunk = this.chunks.get(index)
     if (!chunk) return
+    unregisterBabylonShadowCasters(this.lighting, chunk)
     disposeBabylonRoadChunk(chunk)
     this.chunks.delete(index)
   }
@@ -41,16 +59,33 @@ export class BabylonSceneBridge {
   setVehicle(source) {
     if (!this.runtime || this.disposed || !source) return
     if (this.sourceVehicle === source && this.vehicle) return
-    if (this.vehicle) this.vehicle.dispose(false, false)
+    if (this.vehicle) {
+      unregisterBabylonShadowCasters(this.lighting, this.vehicle)
+      this.vehicle.dispose(false, false)
+    }
     this.sourceVehicle = source
     this.vehicle = createBabylonVehicleMirror(this.runtime.scene, source)
+    const paint = this.vehicle.metadata?.materials?.[0]
+    if (paint && this.reflections?.probe?.cubeTexture) {
+      paint.reflectionTexture = this.reflections.probe.cubeTexture
+      paint.reflectionTexture.level = this.options.reflections?.vehicleLevel ?? 0.32
+    }
+    registerBabylonShadowCasters(this.lighting, this.vehicle, false)
   }
 
-  syncFrame(sourceVehicle, sourceCamera) {
+  syncFrame(sourceVehicle, sourceCamera, environment = {}) {
     if (!this.runtime || this.disposed) return
     this.setVehicle(sourceVehicle)
     if (this.vehicle) syncVehicleMirror(this.vehicle, sourceVehicle)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
+    syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
+    syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle)
+    this.effects?.update({
+      camera: this.runtime.camera,
+      rain: environment.rain,
+      time: environment.time,
+      crashFx: environment.crashFx
+    })
     this.runtime.render()
   }
 
@@ -61,11 +96,22 @@ export class BabylonSceneBridge {
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    for (const chunk of this.chunks.values()) disposeBabylonRoadChunk(chunk)
-    this.chunks.clear()
-    this.vehicle?.dispose(false, false)
+    for (const [index, chunk] of this.chunks) {
+      unregisterBabylonShadowCasters(this.lighting, chunk)
+      disposeBabylonRoadChunk(chunk)
+      this.chunks.delete(index)
+    }
+    if (this.vehicle) {
+      unregisterBabylonShadowCasters(this.lighting, this.vehicle)
+      this.vehicle.dispose(false, false)
+    }
     this.vehicle = null
     this.sourceVehicle = null
+    this.effects?.dispose()
+    this.effects = null
+    disposeBabylonLighting(this.lighting, this.reflections)
+    this.lighting = null
+    this.reflections = null
     this.runtime?.dispose()
     this.runtime = null
   }
