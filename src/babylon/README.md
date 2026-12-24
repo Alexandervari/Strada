@@ -34,7 +34,9 @@ The original `Optics` implementation is intentionally not copied as one monolith
 
 `motion-blur.js` is the fourth isolated pass. It adds a restrained radial screen-space blur driven by the original STRADA motion-enable state and vehicle speed. It remains off unless the source renderer enables motion blur. This is a lightweight preview approximation; it does not yet reproduce the original depth-aware per-pixel camera reprojection or isolate every moving object from the background.
 
-Next pass: depth of field, followed by depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
+`depth-of-field.js` is the fifth isolated pass. It uses Babylon's scene depth renderer and depth-aware neighbourhood taps to blur out-of-focus surfaces. It follows the original lens contract: it is enabled only during still/photo exposure when the source lens aperture is non-zero, and its focus target comes from the source lens distance. This first pass is an approximation of the original multi-view iris integration.
+
+The remaining major stage is depth-aware temporal reconstruction. It requires a dedicated history-buffer lifecycle and reprojection validation; it will not be represented by a fake one-frame blur or silently enabled without testing.
 
 ## Live application boundary
 
