@@ -63,8 +63,11 @@ try {
     if (result.backend !== backend) {
       throw new Error(`Requested ${backend}, but Babylon selected ${result.backend || 'no backend'}`)
     }
-    if (!result.prepass || !result.temporalReprojection) {
-      throw new Error(`Babylon ${backend} did not enable temporal velocity reprojection (prepass=${result.prepass}, reprojection=${result.temporalReprojection})`)
+    if (backend === 'webgl' && (!result.prepass || !result.temporalReprojection)) {
+      throw new Error('Babylon WebGL did not enable temporal velocity reprojection')
+    }
+    if (backend === 'webgpu' && !result.temporalFallback) {
+      throw new Error('Babylon WebGPU did not activate the safe TAA fallback for missing MRT support')
     }
     if (!result.depthTexture) {
       throw new Error(`Babylon ${backend} did not expose a depth texture for depth of field`)
@@ -83,6 +86,7 @@ try {
       webgl2: result.webgl2,
       prepass: result.prepass,
       temporalReprojection: result.temporalReprojection,
+      temporalFallback: result.temporalFallback,
       depthTexture: result.depthTexture,
       stages: result.stages,
       consoleErrors: pageErrors.length
