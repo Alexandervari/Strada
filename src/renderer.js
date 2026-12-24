@@ -616,7 +616,7 @@ export class Renderer {
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
-    this.babylonBridge?.syncFrame(this.car,this.camera)
+    this.babylonBridge?.syncFrame(this.car,this.camera,{\n      uniforms:this.u,\n      rain:this.u.rain.value,\n      time:s.time??time,\n      crashFx:this.crashes\n    })
     const around=!!orbit||this.look.enabled||this.incident
     this.crinale.update(d,this.view,around)
     this.bridges.update(d,this.view,around)
