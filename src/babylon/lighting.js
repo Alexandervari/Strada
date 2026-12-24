@@ -2,7 +2,8 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js'
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js'
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js'
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js'
-import { Vector3, Color3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 
 const B = { HemisphericLight, DirectionalLight, ShadowGenerator, ReflectionProbe, Vector3, Color3 }
 
@@ -79,7 +80,7 @@ export function createBabylonReflections(scene, materials = {}, options = {}, BA
   probe.renderList = []
   const level = options.level ?? 0.16
   for (const [name, material] of Object.entries(materials)) {
-    if (!material || !('reflectionTexture' in material)) continue
+    if (!material) continue
     material.reflectionTexture = probe.cubeTexture
     material.reflectionTexture.level = name === 'stream' ? level * 2.4 : level
   }
