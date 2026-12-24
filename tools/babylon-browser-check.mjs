@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 
 const host = '127.0.0.1'
 const port = 4178
-const url = `http://${host}:${port}/tests/browser/babylon-smoke.html`
+const baseUrl = `http://${host}:${port}/tests/browser/babylon-smoke.html`
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', host, '--port', String(port), '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe']
 })
@@ -17,7 +17,7 @@ try {
   let ready = false
   for (let attempt = 0; attempt < 80; attempt++) {
     try {
-      const response = await fetch(url)
+      const response = await fetch(baseUrl)
       if (response.ok) {
         ready = true
         break
@@ -32,36 +32,65 @@ try {
     headless: true,
     args: [
       '--no-sandbox',
+      '--headless=new',
       '--enable-webgl',
+      '--enable-unsafe-webgpu',
+      '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
-      '--use-gl=angle',
-      '--use-angle=swiftshader'
+      '--enable-features=Vulkan',
+      '--use-angle=vulkan',
+      '--use-vulkan=swiftshader',
+      '--use-webgpu-adapter=swiftshader',
+      '--disable-vulkan-surface'
     ]
   })
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  const pageErrors = []
-  page.on('pageerror', error => pageErrors.push(error.stack || error.message))
-  page.on('console', message => {
-    if (message.type() === 'error') pageErrors.push(message.text())
-  })
 
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
-  await page.waitForFunction(() => window.__babylonSmoke?.done === true, undefined, { timeout: 45000 })
-  const result = await page.evaluate(() => window.__babylonSmoke)
+  const results = []
+  for (const backend of ['webgpu', 'webgl']) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    const pageErrors = []
+    page.on('pageerror', error => pageErrors.push(error.stack || error.message))
+    page.on('console', message => {
+      if (message.type() === 'error') pageErrors.push(message.text())
+    })
 
-  if (!result?.ok) throw new Error(`Babylon browser smoke failed: ${result?.error || 'no result'}`)
-  if (result.errors?.length) throw new Error(`Babylon cleanup errors: ${result.errors.join('\n')}`)
-  const shaderErrors = pageErrors.filter(message => /shader|compil|linker|webgl error|babylon/i.test(message))
-  if (shaderErrors.length) throw new Error(`Browser reported rendering errors:\n${shaderErrors.join('\n')}`)
+    await page.goto(`${baseUrl}?backend=${backend}`, { waitUntil: 'networkidle', timeout: 30000 })
+    await page.waitForFunction(() => window.__babylonSmoke?.done === true, undefined, { timeout: 45000 })
+    const result = await page.evaluate(() => window.__babylonSmoke)
 
-  process.stdout.write(JSON.stringify({
-    ok: true,
-    backend: result.backend,
-    webgl2: result.webgl2,
-    prepass: result.prepass,
-    stages: result.stages,
-    consoleErrors: pageErrors.length
-  }, null, 2) + '\n')
+    if (!result?.ok) throw new Error(`Babylon ${backend} browser smoke failed: ${result?.error || 'no result'}`)
+    if (result.errors?.length) throw new Error(`Babylon ${backend} cleanup errors: ${result.errors.join('\n')}`)
+    if (result.backend !== backend) {
+      throw new Error(`Requested ${backend}, but Babylon selected ${result.backend || 'no backend'}`)
+    }
+    if (!result.prepass || !result.temporalReprojection) {
+      throw new Error(`Babylon ${backend} did not enable temporal velocity reprojection (prepass=${result.prepass}, reprojection=${result.temporalReprojection})`)
+    }
+    if (!result.depthTexture) {
+      throw new Error(`Babylon ${backend} did not expose a depth texture for depth of field`)
+    }
+    if (backend === 'webgl' && !result.webgl2) {
+      throw new Error('Babylon WebGL fallback did not create a WebGL 2 context')
+    }
+
+    const shaderErrors = pageErrors.filter(message => /shader|compil|linker|webgl error|webgpu error|babylon/i.test(message))
+    if (shaderErrors.length) {
+      throw new Error(`Babylon ${backend} browser reported rendering errors:\n${shaderErrors.join('\n')}`)
+    }
+
+    results.push({
+      backend: result.backend,
+      webgl2: result.webgl2,
+      prepass: result.prepass,
+      temporalReprojection: result.temporalReprojection,
+      depthTexture: result.depthTexture,
+      stages: result.stages,
+      consoleErrors: pageErrors.length
+    })
+    await page.close()
+  }
+
+  process.stdout.write(JSON.stringify({ ok: true, results }, null, 2) + '\n')
 } finally {
   await browser?.close()
   server.kill('SIGTERM')
