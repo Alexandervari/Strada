@@ -18,12 +18,12 @@ test('all optional Babylon post-processing stages coexist on one preview camera'
   scene.activeCamera = camera
   const depthRenderer = { getDepthMap: () => ({ name: 'stack-depth-map' }) }
 
+  const temporalAA = new BabylonTemporalAA(scene, camera)
   const bloom = new BabylonBloom(scene, camera)
   const grading = new BabylonColorGrading(scene, camera, engine)
   const glare = new BabylonGlare(scene, camera, engine)
   const motionBlur = new BabylonMotionBlur(scene, camera, engine)
   const depthOfField = new BabylonDepthOfField(scene, camera, engine, { depthRenderer })
-  const temporalAA = new BabylonTemporalAA(scene, camera)
 
   assert.equal(bloom.pipeline.bloomEnabled, true)
   assert.ok(grading.pass)
