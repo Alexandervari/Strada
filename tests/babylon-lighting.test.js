@@ -34,15 +34,18 @@ function mockBabylon() {
   return { calls, BABYLON: { Vector3, Color3, HemisphericLight, DirectionalLight, ShadowGenerator, ReflectionProbe } }
 }
 
-test('creates a Babylon light rig with a shadow generator', () => {
+test('creates a bounded Babylon shadow frustum and high-resolution shadow map', () => {
   const { calls, BABYLON } = mockBabylon()
-  const rig = createBabylonLighting({ lights: [] }, { shadowMapSize: 512 }, BABYLON)
-  assert.equal(rig.shadows.size, 512)
+  const rig = createBabylonLighting({ lights: [] }, { shadowMapSize: 2048 }, BABYLON)
+  assert.equal(rig.shadows.size, 2048)
   assert.equal(rig.sun.name, 'strada-sun-light')
+  assert.equal(rig.sun.shadowFrustumSize, 120)
+  assert.equal(rig.sun.shadowMaxZ, 260)
+  assert.equal(rig.shadows.useBlurExponentialShadowMap, true)
   assert.ok(calls.includes('shadows:create'))
 })
 
-test('maps STRADA sun key and bounce values into Babylon lights', () => {
+test('maps STRADA sun direction and preserves source RGB light energy', () => {
   const { BABYLON } = mockBabylon()
   const rig = createBabylonLighting({ lights: [] }, {}, BABYLON)
   const camera = { position: new BABYLON.Vector3(10, 5, -2) }
@@ -55,10 +58,13 @@ test('maps STRADA sun key and bounce values into Babylon lights', () => {
   assert.equal(rig.sun.direction.x, -0.2)
   assert.equal(rig.sun.direction.y, -0.8)
   assert.equal(rig.sun.position.x, 46)
+  assert.equal(rig.sun.intensity, 1)
+  assert.equal(rig.sun.diffuse.x, 1)
   assert.equal(rig.ambient.diffuse.y, 0.5)
+  assert.equal(rig.ambient.intensity, 1)
 })
 
-test('registers and unregisters live road and vehicle shadow casters', () => {
+test('registers and unregisters live road and vehicle shadow casters once', () => {
   const { calls, BABYLON } = mockBabylon()
   const rig = createBabylonLighting({ lights: [] }, {}, BABYLON)
   const mesh = { name: 'road-mesh' }
@@ -71,19 +77,26 @@ test('registers and unregisters live road and vehicle shadow casters', () => {
   assert.ok(calls.some(call => Array.isArray(call) && call[0] === 'remove'))
 })
 
-test('keeps reflection probe render lists synchronized with streamed geometry', () => {
+test('uses one shared reflection strength and anchors the probe above the vehicle', () => {
   const { BABYLON } = mockBabylon()
   const roadMaterial = { reflectionTexture: null }
   const streamMaterial = { reflectionTexture: null }
   const reflections = createBabylonReflections({}, { road: roadMaterial, stream: streamMaterial }, {}, BABYLON)
   assert.equal(roadMaterial.reflectionTexture, reflections.probe.cubeTexture)
-  assert.equal(streamMaterial.reflectionTexture.level, 0.384)
+  assert.equal(streamMaterial.reflectionTexture, reflections.probe.cubeTexture)
+  assert.equal(reflections.probe.cubeTexture.level, 0.16)
   const roadMesh = { name: 'road' }, carMesh = { name: 'car' }
   const chunks = new Map([[0, { getChildMeshes: () => [roadMesh] }]])
-  const vehicle = { getChildMeshes: () => [carMesh] }
-  const camera = { position: new BABYLON.Vector3(3, 4, 5) }
+  const vehicle = {
+    position: new BABYLON.Vector3(3, 2, 5),
+    getChildMeshes: () => [carMesh]
+  }
+  const camera = { position: new BABYLON.Vector3(30, 40, 50) }
   syncBabylonReflections(reflections, camera, chunks, vehicle)
-  assert.deepEqual(reflections.probe.renderList, [roadMesh, carMesh])
-  assert.equal(reflections.probe.position.x, 3)
+  assert.deepEqual(reflections.probe.renderList, [roadMesh])
+  assert.deepEqual(
+    [reflections.probe.position.x, reflections.probe.position.y, reflections.probe.position.z],
+    [3, 3.224, 5]
+  )
   disposeBabylonLighting(null, reflections)
 })
