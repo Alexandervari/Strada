@@ -68,7 +68,6 @@ export class BabylonSceneBridge {
     const paint = this.vehicle.metadata?.materials?.[0]
     if (paint && this.reflections?.probe?.cubeTexture) {
       paint.reflectionTexture = this.reflections.probe.cubeTexture
-      paint.reflectionTexture.level = this.options.reflections?.vehicleLevel ?? 0.32
     }
     registerBabylonShadowCasters(this.lighting, this.vehicle, false)
   }
