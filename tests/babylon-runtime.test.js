@@ -38,6 +38,7 @@ function createBabylon({ webgpuSupported = true, webgpuFails = false } = {}) {
       calls.push('webgpu:init')
       if (webgpuFails) throw new Error('WebGPU initialization failed')
     }
+    resize() { calls.push('resize') }
     dispose() { calls.push('webgpu:dispose') }
   }
   return {
