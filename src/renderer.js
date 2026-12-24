@@ -620,6 +620,8 @@ export class Renderer {
       uniforms:this.u,
       rain:this.u.rain.value,
       time:s.time??time,
+      speed:s.vel,
+      motion:shutter,
       crashFx:this.crashes
     })
     const around=!!orbit||this.look.enabled||this.incident
