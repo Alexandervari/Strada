@@ -18,9 +18,16 @@ export function createBabylonLighting(scene, options = {}, BABYLON = B) {
   ambient.groundColor = new BABYLON.Color3(0.19, 0.22, 0.27)
   sun.intensity = options.sunIntensity ?? 0.86
   sun.position = new BABYLON.Vector3(0, 180, 0)
+  // STRADA's stable sun atlas covers roughly a 110-unit corridor. Keep the
+  // Babylon shadow camera local to the driving camera instead of using an
+  // effectively infinite directional-light frustum.
+  sun.shadowFrustumSize = options.shadowFrustumSize ?? 120
+  sun.shadowMinZ = options.shadowMinZ ?? 1
+  sun.shadowMaxZ = options.shadowMaxZ ?? 260
 
-  const shadows = new BABYLON.ShadowGenerator(options.shadowMapSize ?? 1024, sun)
+  const shadows = new BABYLON.ShadowGenerator(options.shadowMapSize ?? 2048, sun)
   shadows.useBlurExponentialShadowMap = true
+  shadows.blurScale = options.blurScale ?? 2
   shadows.blurKernel = options.blurKernel ?? 12
   shadows.bias = options.bias ?? 0.0005
   shadows.normalBias = options.normalBias ?? 0.025
@@ -37,18 +44,19 @@ export function syncBabylonLighting(rig, source = {}, camera) {
   const bounce = source.bounce?.value || source.bounce
   const mist = source.mist?.value || source.mist
   if (sun) {
-    const direction = rig.sun.direction
-    direction.set(-sun.x, -sun.y, -sun.z)
+    rig.sun.direction.set(-sun.x, -sun.y, -sun.z)
     const origin = camera?.position || Vector3.Zero()
     rig.sun.position.set(origin.x + sun.x * 180, origin.y + sun.y * 180, origin.z + sun.z * 180)
   }
   if (key) {
     rig.sun.diffuse.set(key.x, key.y, key.z)
-    rig.sun.intensity = Math.max(0.08, Math.min(1.8, (key.x + key.y + key.z) / 3))
+    // The source vectors already contain the intended RGB energy. Scaling
+    // both the colour and intensity by their average darkens the scene twice.
+    rig.sun.intensity = 1
   }
   if (bounce) {
     rig.ambient.diffuse.set(bounce.x, bounce.y, bounce.z)
-    rig.ambient.intensity = Math.max(0.12, Math.min(1.4, (bounce.x + bounce.y + bounce.z) / 3))
+    rig.ambient.intensity = 1
   }
   if (mist) rig.ambient.groundColor.set(mist.x * 0.34, mist.y * 0.34, mist.z * 0.34)
 }
@@ -75,14 +83,15 @@ export function unregisterBabylonShadowCasters(rig, root) {
 
 export function createBabylonReflections(scene, materials = {}, options = {}, BABYLON = B) {
   if (!scene) throw new TypeError('A Babylon scene is required')
-  const probe = new BABYLON.ReflectionProbe('strada-reflection-probe', options.size ?? 128, scene, false)
+  const probe = new BABYLON.ReflectionProbe('strada-reflection-probe', options.size ?? 256, scene, false)
   probe.refreshRate = options.refreshRate ?? 2
   probe.renderList = []
-  const level = options.level ?? 0.16
-  for (const [name, material] of Object.entries(materials)) {
-    if (!material) continue
-    material.reflectionTexture = probe.cubeTexture
-    material.reflectionTexture.level = name === 'stream' ? level * 2.4 : level
+  // BaseTexture.level belongs to the shared cube texture, not to an
+  // individual material. Set it once so assigning the probe to another
+  // material cannot silently change every surface's reflection strength.
+  probe.cubeTexture.level = options.level ?? 0.16
+  for (const material of Object.values(materials)) {
+    if (material) material.reflectionTexture = probe.cubeTexture
   }
   return { probe, materials, disposed: false }
 }
@@ -91,11 +100,17 @@ export function syncBabylonReflections(reflections, camera, chunks, vehicle) {
   if (!reflections || reflections.disposed) return
   const list = reflections.probe.renderList || (reflections.probe.renderList = [])
   list.length = 0
+  // The original environment probe follows the vehicle, not the chase
+  // camera. This keeps nearby road and landscape reflections spatially stable.
   for (const root of chunks?.values?.() || []) {
     for (const mesh of root.getChildMeshes?.(false) || []) list.push(mesh)
   }
-  for (const mesh of vehicle?.getChildMeshes?.(false) || []) list.push(mesh)
-  if (camera?.position) reflections.probe.position.copyFrom(camera.position)
+  if (vehicle?.position) {
+    reflections.probe.position.copyFrom(vehicle.position)
+    reflections.probe.position.y += 1.224
+  } else if (camera?.position) {
+    reflections.probe.position.copyFrom(camera.position)
+  }
 }
 
 export function disposeBabylonLighting(rig, reflections) {
