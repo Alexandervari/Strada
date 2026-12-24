@@ -13,6 +13,8 @@ function mockCore() {
   }
   class Mesh {
     constructor(name, scene) { Object.assign(this, { name, scene, geometry: { dispose() { calls.push(['geometry:dispose', name]) } } }); calls.push(['mesh', name]) }
+    set parent(value) { this._parent = value; value?.children.push(this) }
+    get parent() { return this._parent }
     dispose() { calls.push(['mesh:dispose', this.name]) }
   }
   class VertexData {
