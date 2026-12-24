@@ -15,13 +15,14 @@ function setup(options = {}) {
   return { engine, scene, camera, temporalAA }
 }
 
-test('creates temporal accumulation and safely falls back when velocity prepass is unavailable', () => {
+test('creates temporal accumulation and safely falls back when velocity MRT is unavailable', () => {
   const { engine, scene, temporalAA } = setup()
   assert.ok(temporalAA.pipeline)
   assert.equal(temporalAA.pipeline.name, 'strada-temporal-aa')
   assert.equal(temporalAA.pipeline.isEnabled, true)
   assert.equal(temporalAA.pipeline.samples, 8)
   assert.equal(temporalAA.pipeline.clampHistory, true)
+  assert.equal(temporalAA.supportsVelocityPrepass, false)
   assert.equal(temporalAA.pipeline.reprojectHistory, false)
   assert.equal(temporalAA.pipeline.disableOnCameraMove, true)
   assert.equal(temporalAA.options.reprojectHistory, false)
@@ -30,8 +31,13 @@ test('creates temporal accumulation and safely falls back when velocity prepass 
   engine.dispose()
 })
 
-test('enables velocity reprojection when Babylon accepts a scene pre-pass renderer', () => {
+test('enables velocity reprojection only when MRT and scene pre-pass are available', () => {
   const engine = new NullEngine()
+  engine.createMultipleRenderTarget = () => ({})
+  Object.defineProperty(engine.getCaps(), 'drawBuffersExtension', {
+    value: true,
+    configurable: true
+  })
   const scene = new Scene(engine)
   const camera = new FreeCamera('test-camera', new Vector3(0, 2, -5), scene)
   scene.activeCamera = camera
@@ -44,6 +50,7 @@ test('enables velocity reprojection when Babylon accepts a scene pre-pass render
     scene.prePassRenderer = null
   }
   const temporalAA = new BabylonTemporalAA(scene, camera, { reprojectHistory: true })
+  assert.equal(temporalAA.supportsVelocityPrepass, true)
   assert.equal(temporalAA.pipeline.reprojectHistory, true)
   assert.equal(temporalAA.pipeline.clampHistory, true)
   assert.equal(temporalAA.pipeline.disableOnCameraMove, false)
