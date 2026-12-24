@@ -622,6 +622,10 @@ export class Renderer {
       time:s.time??time,
       speed:s.vel,
       motion:shutter,
+      still,
+      lensRadius:this.lens.radius,
+      lensFocus:this.lens.focus,
+      cameraFar:this.camera.far,
       crashFx:this.crashes
     })
     const around=!!orbit||this.look.enabled||this.incident
