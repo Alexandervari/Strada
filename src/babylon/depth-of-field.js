@@ -1,3 +1,4 @@
+import '@babylonjs/core/Rendering/depthRendererSceneComponent.js'
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
 import { Effect } from '@babylonjs/core/Materials/effect.js'
@@ -61,10 +62,6 @@ export class BabylonDepthOfField {
   constructor(scene, camera, engine, options = {}) {
     if (!scene || !camera || !engine) {
       throw new TypeError('A Babylon scene, camera and engine are required')
-    }
-
-    if (!Effect.ShadersStore[shaderKey]) {
-      Effect.ShadersStore[shaderKey] = fragmentShader
     }
 
     this.scene = scene
