@@ -10,6 +10,7 @@ import { BabylonEffects } from './effects.js'
 import { BabylonBloom } from './bloom.js'
 import { BabylonColorGrading } from './color-grading.js'
 import { BabylonGlare } from './glare.js'
+import { BabylonMotionBlur } from './motion-blur.js'
 
 function projectSunToScreen(sourceCamera, sourceSun) {
   if (!sourceCamera?.matrixWorldInverse || !sourceCamera?.projectionMatrix || !sourceSun?.clone) {
@@ -39,6 +40,7 @@ export class BabylonSceneBridge {
     this.bloom = null
     this.colorGrading = null
     this.glare = null
+    this.motionBlur = null
     this.disposed = false
   }
 
@@ -52,6 +54,7 @@ export class BabylonSceneBridge {
     this.bloom = new BabylonBloom(scene, this.runtime.camera, this.options.bloom)
     this.colorGrading = new BabylonColorGrading(scene, this.runtime.camera, this.runtime.engine, this.options.colorGrading)
     this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
+    this.motionBlur = new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
     return this
   }
 
@@ -111,6 +114,11 @@ export class BabylonSceneBridge {
       dusk,
       rain: environment.rain
     })
+    this.motionBlur?.update({
+      speed: environment.speed,
+      enabled: environment.motion,
+      aspect: sourceCamera?.aspect
+    })
     this.effects?.update({
       camera: this.runtime.camera,
       rain: environment.rain,
@@ -140,6 +148,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.effects?.dispose()
     this.effects = null
+    this.motionBlur?.dispose()
+    this.motionBlur = null
     this.glare?.dispose()
     this.glare = null
     this.bloom?.dispose()
