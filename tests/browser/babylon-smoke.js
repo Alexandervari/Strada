@@ -13,6 +13,7 @@ import { BabylonMotionBlur } from '../../src/babylon/motion-blur.js'
 import { BabylonDepthOfField } from '../../src/babylon/depth-of-field.js'
 
 const result = window.__babylonSmoke = { done: false, ok: false, errors: [] }
+const requestedBackend = new URLSearchParams(location.search).get('backend') || 'webgpu'
 let runtime
 let engine
 let scene
@@ -26,8 +27,8 @@ let depthOfField
 try {
   const canvas = document.getElementById('renderCanvas')
   runtime = await createBabylonRuntime(canvas, undefined, {
-    preferWebGPU: true,
-    allowWebGL: true,
+    preferWebGPU: requestedBackend === 'webgpu',
+    allowWebGL: requestedBackend !== 'webgpu',
     engineOptions: {
       antialias: false,
       adaptToDeviceRatio: false,
@@ -35,13 +36,16 @@ try {
       preserveDrawingBuffer: true
     }
   })
+  if (runtime.backend !== requestedBackend) {
+    throw new Error(`Requested ${requestedBackend}, but Babylon selected ${runtime.backend || 'no backend'}`)
+  }
+
   engine = runtime.engine
   scene = runtime.scene
   const camera = runtime.camera
   scene.useRightHandedSystem = true
   scene.clearColor.set(0.035, 0.047, 0.063, 1)
 
-  // Babylon TAA must be attached before every other post-process.
   temporalAA = new BabylonTemporalAA(scene, camera)
   bloom = new BabylonBloom(scene, camera, { threshold: 0.78, weight: 0.18 })
   colorGrading = new BabylonColorGrading(scene, camera, engine)
@@ -79,12 +83,14 @@ try {
     aspect: 960 / 540
   })
 
-  for (let frame = 0; frame < 4; frame++) runtime.render()
+  for (let frame = 0; frame < 8; frame++) runtime.render()
 
   result.ok = true
   result.backend = runtime.backend
   result.webgl2 = !!engine.getCaps().texelFetch
   result.prepass = !!scene.prePassRenderer
+  result.temporalReprojection = temporalAA.pipeline.reprojectHistory === true
+  result.depthTexture = !!depthOfField.depthRenderer.getDepthMap()
   result.stages = ['temporal-aa', 'bloom', 'color-grading', 'glare', 'motion-blur', 'depth-of-field']
 } catch (error) {
   result.ok = false
