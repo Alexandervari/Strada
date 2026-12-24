@@ -51,6 +51,8 @@ export class BabylonSceneBridge {
   async initialize() {
     this.runtime = await createBabylonRuntime(this.canvas, undefined, this.options)
     const scene = this.runtime.scene
+    // Babylon's TAA pipeline must be attached before the other post-processes.
+    this.temporalAA = new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
     this.materials = createRoadMaterials(scene)
     this.lighting = createBabylonLighting(scene, this.options.lighting)
     this.reflections = createBabylonReflections(scene, this.materials, this.options.reflections)
@@ -60,7 +62,6 @@ export class BabylonSceneBridge {
     this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
     this.motionBlur = new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
     this.depthOfField = new BabylonDepthOfField(scene, this.runtime.camera, this.runtime.engine, this.options.depthOfField)
-    this.temporalAA = new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
     return this
   }
 
