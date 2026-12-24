@@ -19,7 +19,7 @@ export function createRoadMaterials(scene, overrides = {}, BABYLON = BabylonCore
   for (const [name, rgb] of Object.entries(palette)) {
     const material = new BABYLON.StandardMaterial('strada-' + name, scene)
     material.diffuseColor = new BABYLON.Color3(...rgb)
-    material.specularColor = new Color3(name === 'road' ? 0.16 : 0.08, name === 'road' ? 0.16 : 0.08, name === 'road' ? 0.16 : 0.08)
+    material.specularColor = new BABYLON.Color3(name === 'road' ? 0.16 : 0.08, name === 'road' ? 0.16 : 0.08, name === 'road' ? 0.16 : 0.08)
     material.specularPower = name === 'road' ? 72 : 28
     material.backFaceCulling = false
     materials[name] = material
