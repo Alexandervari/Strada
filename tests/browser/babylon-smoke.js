@@ -90,6 +90,8 @@ try {
   result.webgl2 = !!engine.getCaps().texelFetch
   result.prepass = !!scene.prePassRenderer
   result.temporalReprojection = temporalAA.pipeline.reprojectHistory === true
+  result.temporalFallback = temporalAA.pipeline.reprojectHistory !== true &&
+    temporalAA.pipeline.disableOnCameraMove === true
   result.depthTexture = !!depthOfField.depthRenderer.getDepthMap()
   result.stages = ['temporal-aa', 'bloom', 'color-grading', 'glare', 'motion-blur', 'depth-of-field']
 } catch (error) {
