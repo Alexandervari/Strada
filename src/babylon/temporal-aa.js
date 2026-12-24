@@ -10,15 +10,25 @@ export class BabylonTemporalAA {
       throw new TypeError('A Babylon scene and camera are required')
     }
 
+    const engine = scene.getEngine()
+    const caps = engine.getCaps()
     this.scene = scene
     this.preexistingPrePassRenderer = scene.prePassRenderer || null
     this.ownsPrePassRenderer = false
+    // Babylon 9.40's WebGPU engine does not expose the MRT allocation
+    // required by PrePassRenderer. Check the actual engine contract before
+    // asking TAA to enable velocity reprojection.
+    this.supportsVelocityPrepass =
+      typeof engine.createMultipleRenderTarget === 'function' &&
+      !!caps.drawBuffersExtension
+
     this.options = {
       enabled: options.enabled ?? true,
       samples: options.samples ?? 8,
       factor: options.factor ?? 0.08,
       clampHistory: options.clampHistory ?? true,
-      reprojectHistory: options.reprojectHistory ?? true,
+      reprojectHistory: (options.reprojectHistory ?? this.supportsVelocityPrepass) &&
+        this.supportsVelocityPrepass,
       disableOnCameraMove: options.disableOnCameraMove
     }
     this.disposed = false
@@ -38,9 +48,7 @@ export class BabylonTemporalAA {
     this.pipeline.samples = p.samples
     this.pipeline.factor = p.factor
     this.pipeline.clampHistory = p.clampHistory
-    // Babylon creates/configures its velocity pre-pass when reprojection is
-    // requested. On unsupported backends the pipeline keeps it disabled.
-    this.pipeline.reprojectHistory = p.reprojectHistory
+    this.pipeline.reprojectHistory = p.reprojectHistory && this.supportsVelocityPrepass
     p.reprojectHistory = this.pipeline.reprojectHistory
     if (typeof p.disableOnCameraMove !== 'boolean') {
       p.disableOnCameraMove = !p.reprojectHistory
@@ -66,7 +74,7 @@ export class BabylonTemporalAA {
     }
     if (typeof parameters.clampHistory === 'boolean') this.options.clampHistory = parameters.clampHistory
     if (typeof parameters.reprojectHistory === 'boolean') {
-      this.options.reprojectHistory = parameters.reprojectHistory
+      this.options.reprojectHistory = parameters.reprojectHistory && this.supportsVelocityPrepass
       this.options.disableOnCameraMove = undefined
     }
     if (typeof parameters.disableOnCameraMove === 'boolean') {
