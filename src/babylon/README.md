@@ -1,40 +1,35 @@
 # Babylon rendering layer
 
-The Babylon migration is being built as a set of small, independently testable renderer layers.
+The Babylon rendering layer is developed additively alongside STRADA's existing renderer. Its modules are small and independently testable, and the original game systems remain the source of truth.
 
 ## Runtime
 
-`runtime.js` imports Babylon.js Core from the locked npm dependency and creates a rendering backend in this order:
+`runtime.js` creates a WebGPU-first backend and falls back to Babylon WebGL when WebGPU is unavailable or initialization fails. It does not create a second application loop: STRADA owns simulation timing, and the bridge renders only when explicitly enabled.
 
-1. Query Babylon's asynchronous WebGPU support.
-2. Initialize `WebGPUEngine` when supported.
-3. If WebGPU is unavailable or initialization fails, dispose the failed engine and create Babylon's WebGL `Engine`.
-4. Create the Babylon `Scene` and main camera only after a backend has been selected.
+## Road and vehicle boundaries
 
-The runtime does not start its own render loop. STRADA's application loop owns simulation timing. The runtime exposes `render()`, `resize()`, and `dispose()`.
+`road.js` converts CPU road packets from the existing route generator into Babylon meshes. It preserves positions, normals, UVs, indices and road metadata.
 
-## Road corridor conversion
+`vehicle.js` creates a visual proxy and synchronizes its transform from the existing vehicle. It does not replace vehicle physics, the original vehicle model or driving controls.
 
-`road.js` converts the CPU-side road packets produced by the existing route generator into Babylon meshes. It preserves the generated positions, normals, UVs, indices, and road metadata such as rail/end-node information. Road materials are created as Babylon `StandardMaterial` instances and can be overridden by the caller.
+## Lighting, shadows and reflections
 
-Example integration boundary:
+`lighting.js` maps STRADA's live sun, key-light, bounce and mist values to Babylon lights. The shadow generator uses a bounded directional-light frustum, a 2K default map and exponential blur. Streamed road meshes and the vehicle proxy are registered and unregistered as shadow casters with chunk lifetime.
 
-```js
-import { roadData } from '../road.js'
-import { createBabylonRoadChunk, createRoadMaterials } from './babylon/road.js'
+The environment reflection probe follows the vehicle rather than the chase camera. Its shared cube texture has one global reflection strength; the probe does not capture the vehicle itself. This is an initial approximation of STRADA's environment probe, not a replacement for its custom shadow atlas, scheduled cube capture or planar road mirror.
 
-const materials = createRoadMaterials(scene)
-const packets = roadData(chunkStart)
-const chunk = createBabylonRoadChunk(scene, packets, {
-  start: chunkStart,
-  materials
-})
-```
+## Effects
 
-The road generator is intentionally still the CPU geometry source during this slice. The conversion boundary means the Babylon renderer does not need to inherit Three.js mesh, material, or scene objects. A later cleanup can move the CPU generator off Three.js without changing the Babylon scene API.
+`effects.js` mirrors a bounded subset of rain and crash smoke/sparks into Babylon pools. The source weather and crash systems remain unchanged.
 
-## Live application status
+## Post-processing
 
-Neither the runtime nor the road conversion is connected to `src/main.js` yet. The existing Three.js renderer remains active while the remaining renderer contract, camera-following vehicle proxy, streaming ownership, and world systems are ported. This temporary coexistence is a migration stage only; Three.js is not intended to remain in the shipped renderer.
+The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports will be introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
 
-Tests inject a small Babylon-compatible implementation to verify backend selection, road packet conversion, and resource lifecycle without requiring a browser or physical GPU.
+## Live application boundary
+
+The existing renderer loop contains optional bridge synchronization hooks, but the Babylon bridge is not automatically enabled by the normal game startup. This keeps the shipped/default rendering path unchanged while the preview renderer is developed and validated. Enabling the bridge requires an explicit canvas and call to `enableBabylonBridge`.
+
+## Testing
+
+Node tests use Babylon's `NullEngine` or injected compatible classes to validate lifecycle, data conversion and state synchronization without requiring a physical GPU. A browser/GPU comparison is still required for visual quality and performance.
