@@ -3,9 +3,11 @@ import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine.js'
 import { Scene } from '@babylonjs/core/scene.js'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
-import { Color4 } from '@babylonjs/core/Maths/math.color.js'
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js'
 
-const BabylonCore = { Engine, WebGPUEngine, Scene, FreeCamera, Vector3, Color4 }
+const BabylonCore = { Engine, WebGPUEngine, Scene, FreeCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight }
 
 export class BabylonRuntime {
   constructor(canvas, BABYLON, options = {}) {
@@ -90,6 +92,16 @@ export class BabylonRuntime {
       this.camera.maxZ = 6600
       this.camera.fov = 0.89
       this.scene.activeCamera = this.camera
+
+      if (BABYLON.HemisphericLight) {
+        this.ambientLight = new BABYLON.HemisphericLight('strada-ambient-light', new BABYLON.Vector3(0, 1, 0), this.scene)
+        this.ambientLight.intensity = 0.86
+        if (BABYLON.Color3) this.ambientLight.groundColor = new BABYLON.Color3(0.19, 0.22, 0.27)
+      }
+      if (BABYLON.DirectionalLight) {
+        this.sunLight = new BABYLON.DirectionalLight('strada-sun-light', new BABYLON.Vector3(-0.42, -1, 0.28), this.scene)
+        this.sunLight.intensity = 0.72
+      }
 
       this.bindLifecycle()
       return this
