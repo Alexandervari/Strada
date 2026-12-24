@@ -26,11 +26,13 @@ The environment reflection probe follows the vehicle rather than the chase camer
 
 The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports are introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
 
-`color-grading.js` is the first isolated post-process. It ports only the source renderer's contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain. It reads dusk/rain/time from the existing STRADA frame state. It does not include bloom, glare, fog, motion blur, depth of field or temporal reconstruction. The pass is attached only to the optional Babylon camera and is disposed with the bridge.
+`color-grading.js` is the first isolated post-process. It ports only the source renderer's contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain. It reads dusk/rain/time from the existing STRADA frame state. The pass is attached only to the optional Babylon camera and is disposed with the bridge.
 
 `bloom.js` is the second isolated post-processing component. It enables only Babylon's bloom stage in a dedicated `DefaultRenderingPipeline`; unrelated pipeline effects remain disabled. Threshold, weight, blur kernel and scale are independently configurable. Bloom energy responds modestly to the existing dusk/rain state. This is a first functional bloom pass, not yet a visual match for STRADA's custom highlight extraction and scattering.
 
-Next passes remain intentionally separate: glare extraction/radial scattering, motion blur, depth of field, then depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
+`glare.js` is the third isolated pass. It performs thresholded radial sampling toward the projected STRADA sun position and adds a restrained warm scattering contribution. It receives the live sun projection, dusk and rain state from the bridge. It does not replace the original shadow-map volumetric shafts or the source renderer's multi-resolution glare extraction; it is a screen-space approximation isolated from bloom.
+
+Next passes remain separate: motion blur, depth of field, then depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
 
 ## Live application boundary
 
