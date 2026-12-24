@@ -46,7 +46,7 @@ try {
   })
 
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
-  await page.waitForFunction(() => window.__babylonSmoke?.done === true, { timeout: 45000 })
+  await page.waitForFunction(() => window.__babylonSmoke?.done === true, undefined, { timeout: 45000 })
   const result = await page.evaluate(() => window.__babylonSmoke)
 
   if (!result?.ok) throw new Error(`Babylon browser smoke failed: ${result?.error || 'no result'}`)
