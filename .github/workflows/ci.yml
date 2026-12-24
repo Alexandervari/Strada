@@ -35,7 +35,7 @@ jobs:
         run: npm test
       - name: Install Chromium for Babylon browser smoke test
         run: npx playwright install --with-deps chromium
-      - name: Verify Babylon WebGL post-processing in Chromium
+      - name: Verify Babylon WebGPU and WebGL post-processing in Chromium
         run: npm run test:browser
       - name: Build production bundle
         run: npm run build
