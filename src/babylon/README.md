@@ -28,7 +28,9 @@ The original `Optics` implementation is intentionally not copied as one monolith
 
 `color-grading.js` is the first isolated post-process. It ports only the source renderer's contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain. It reads dusk/rain/time from the existing STRADA frame state. It does not include bloom, glare, fog, motion blur, depth of field or temporal reconstruction. The pass is attached only to the optional Babylon camera and is disposed with the bridge.
 
-Next passes remain intentionally separate: bloom/glare extraction and scattering, motion blur, depth of field, then depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
+`bloom.js` is the second isolated post-processing component. It enables only Babylon's bloom stage in a dedicated `DefaultRenderingPipeline`; unrelated pipeline effects remain disabled. Threshold, weight, blur kernel and scale are independently configurable. Bloom energy responds modestly to the existing dusk/rain state. This is a first functional bloom pass, not yet a visual match for STRADA's custom highlight extraction and scattering.
+
+Next passes remain intentionally separate: glare extraction/radial scattering, motion blur, depth of field, then depth-aware temporal reconstruction. Each needs its own automated lifecycle/uniform tests and a browser comparison before being considered a candidate replacement.
 
 ## Live application boundary
 
