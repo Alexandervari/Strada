@@ -37,5 +37,7 @@ jobs:
         run: npm run build
       - name: Verify route data
         run: npm run verify:route
+      - name: Build portable edition
+        run: node tools/portable.mjs
       - name: Verify portable build
         run: npm run verify:portable
