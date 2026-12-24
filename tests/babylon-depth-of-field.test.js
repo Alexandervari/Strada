@@ -12,15 +12,16 @@ function setup(options = {}) {
   const scene = new Scene(engine)
   const camera = new FreeCamera('test-camera', new Vector3(0, 2, -5), scene)
   scene.activeCamera = camera
-  const depthOfField = new BabylonDepthOfField(scene, camera, engine, options)
-  return { engine, scene, camera, depthOfField }
+  const depthRenderer = options.depthRenderer || { getDepthMap: () => ({ name: 'test-depth-map' }) }
+  const depthOfField = new BabylonDepthOfField(scene, camera, engine, { ...options, depthRenderer })
+  return { engine, scene, camera, depthRenderer, depthOfField }
 }
 
-test('creates a depth-aware post-process and its scene depth renderer', () => {
-  const { engine, scene, depthOfField } = setup()
+test('creates a depth-aware post-process using the supplied depth texture provider', () => {
+  const { engine, scene, depthRenderer, depthOfField } = setup()
   assert.ok(depthOfField.pass)
   assert.equal(depthOfField.pass.name, 'strada-depth-of-field')
-  assert.ok(depthOfField.depthRenderer)
+  assert.equal(depthOfField.depthRenderer, depthRenderer)
   assert.ok(Effect.ShadersStore.stradaDepthOfFieldPixelShader.includes('depthSampler'))
   depthOfField.dispose()
   scene.dispose()
