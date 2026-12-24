@@ -26,17 +26,17 @@ The environment reflection probe follows the vehicle rather than the chase camer
 
 The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports are introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
 
-`color-grading.js` is the first isolated post-process. It ports contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain.
+`temporal-aa.js` is initialized first because Babylon requires its TAA pipeline to be first in the camera's post-process chain. It uses an 8-sample history, color clamping and Babylon's velocity pre-pass when the backend supports it. On unsupported backends it falls back to stationary-camera accumulation rather than enabling unverified reprojection. This is the temporal reconstruction candidate; browser/GPU validation is still needed before replacing STRADA's original depth-aware history path.
 
-`bloom.js` is the second isolated post-process. It enables only Babylon's bloom stage in a dedicated `DefaultRenderingPipeline`; unrelated pipeline effects remain disabled. Threshold, weight, blur kernel and scale are independently configurable.
+`color-grading.js` ports contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain.
 
-`glare.js` is the third isolated pass. It performs thresholded radial sampling toward the projected STRADA sun position and adds a restrained warm scattering contribution. It does not replace the original shadow-map volumetric shafts or multi-resolution glare extraction.
+`bloom.js` enables only Babylon's bloom stage in a dedicated `DefaultRenderingPipeline`; unrelated pipeline effects remain disabled. Threshold, weight, blur kernel and scale are independently configurable.
 
-`motion-blur.js` is the fourth isolated pass. It adds a restrained radial screen-space blur driven by the original STRADA motion-enable state and vehicle speed. It remains off unless the source renderer enables motion blur. This is a lightweight preview approximation; it does not yet reproduce the original depth-aware per-pixel camera reprojection or isolate every moving object from the background.
+`glare.js` performs thresholded radial sampling toward the projected STRADA sun position and adds a restrained warm scattering contribution. It does not replace the original shadow-map volumetric shafts or multi-resolution glare extraction.
 
-`depth-of-field.js` is the fifth isolated pass. It uses Babylon's scene depth renderer and depth-aware neighbourhood taps to blur out-of-focus surfaces. It follows the original lens contract: it is enabled only during still/photo exposure when the source lens aperture is non-zero, and its focus target comes from the source lens distance. This first pass is an approximation of the original multi-view iris integration.
+`motion-blur.js` adds a restrained radial screen-space blur driven by the original STRADA motion-enable state and vehicle speed. It remains off unless the source renderer enables motion blur. This is a lightweight preview approximation; it does not yet reproduce the original depth-aware per-pixel camera reprojection or isolate every moving object from the background.
 
-`temporal-aa.js` is the sixth temporal pass. It uses Babylon's TAA pipeline with history clamping. When the scene can provide a pre-pass velocity texture, history reprojection is enabled and camera-motion disabling is turned off; otherwise it safely disables history while the camera moves. This is the current Babylon temporal reconstruction candidate, not yet a pixel-perfect replacement for STRADA's custom depth-aware history path. It remains isolated in the optional preview renderer.
+`depth-of-field.js` uses Babylon's scene depth renderer and depth-aware neighbourhood taps to blur out-of-focus surfaces. It follows the original lens contract: it is enabled only during still/photo exposure when the source lens aperture is non-zero, and its focus target comes from the source lens distance. This first pass is an approximation of the original multi-view iris integration.
 
 ## Live application boundary
 
