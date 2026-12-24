@@ -1,3 +1,12 @@
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine'
+import { Scene } from '@babylonjs/core/scene'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Color4 } from '@babylonjs/core/Maths/math.color'
+
+const BabylonCore = { Engine, WebGPUEngine, Scene, FreeCamera, Vector3, Color4 }
+
 export class BabylonRuntime {
   constructor(canvas, BABYLON, options = {}) {
     if (!canvas) throw new TypeError('A rendering canvas is required')
@@ -137,6 +146,6 @@ export class BabylonRuntime {
   }
 }
 
-export async function createBabylonRuntime(canvas, BABYLON, options) {
+export async function createBabylonRuntime(canvas, BABYLON = BabylonCore, options = {}) {
   return new BabylonRuntime(canvas, BABYLON, options).initialize()
 }
