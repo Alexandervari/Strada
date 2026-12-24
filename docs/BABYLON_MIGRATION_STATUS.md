@@ -1,33 +1,64 @@
-# STRADA renderer migration status
+# STRADA Babylon/WebGPU migration status
 
 Branch: `babylon-webgpu-migration`
 
-## Completed in this branch
+## Scope and safety
 
-- Added a CI workflow for the existing test suite, production build, route verification and portable-build verification.
-- Added the pinned `@babylonjs/core@9.40.0` dependency.
-- Added a WebGPU-first Babylon runtime with a Babylon WebGL fallback.
-- Added a Babylon road-corridor conversion layer that consumes the existing CPU route packets.
-- Added a camera-following vehicle proxy and an optional renderer bridge. The existing renderer loop can feed the bridge when it is explicitly enabled.
-- Added an initial Babylon lighting, shadow, reflection and weather/crash-effects layer.
-- Added isolated tests for runtime selection, road conversion, vehicle synchronization, lighting, shadow-caster lifecycle, reflection-probe synchronization and effects.
+This branch develops an optional Babylon.js/WebGPU preview renderer alongside the existing Three.js game renderer. It is additive: Three.js remains the shipped renderer and the source of truth for simulation, driving, route generation, assets, world streaming, weather and gameplay. The `main` branch has not been changed.
 
-## Current visual-parity slice
+The Babylon bridge is opt-in. Normal startup does not enable it and no gameplay system has been silently replaced.
 
-The shadow pass now uses a bounded directional-light frustum sized for the driving corridor, a 2K default shadow map, exponential blur, and the live STRADA sun/key/bounce/mist values. The source RGB energy is preserved rather than multiplied by a second average-intensity factor.
+## Implemented preview systems
 
-The reflection probe now follows the vehicle at the same approximate height as STRADA's source cube probe. Its reflection strength is configured once on the shared cube texture, avoiding accidental per-material changes to one shared texture. The vehicle itself is not included in its own environment capture.
+- WebGPU-first Babylon runtime with Babylon WebGL fallback and device/context lifecycle hooks.
+- Road-corridor conversion from existing CPU route packets.
+- Vehicle visual proxy synchronized from the source vehicle; physics and source vehicle remain untouched.
+- Babylon lighting mapped from the live source sun, key, bounce and mist values.
+- Bounded directional shadow frustum, 2K default shadow map, exponential blur and streamed caster lifecycle.
+- Vehicle-following environment reflection probe with shared reflection strength.
+- Bounded rain, smoke and spark effect mirrors.
+- Optional bridge synchronization and cleanup.
+- Automated tests for runtime, road, vehicle, lighting, effects and all post-processing stages.
 
-These are deliberate improvements to the Babylon preview path, not a claim of pixel parity. STRADA's original renderer still has a custom snapped shadow atlas with temporal history, a scheduled six-face environment capture, a separate planar road mirror, and custom material/shader integration. Those systems remain untouched and are the visual reference for later parity work.
+## Isolated post-processing passes
 
-## Post-processing migration plan
+The original Three.js `Optics` system remains intact. Babylon ports are separate preview passes rather than a monolithic rewrite:
 
-Do not port the full `Optics` shader as one unit. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field, film response and history buffers. The next post-processing work must split these into independently testable passes, beginning with a neutral output/colour-management pass and then adding one effect at a time. The original Three.js passes remain active until a Babylon pass has visual and performance evidence.
+1. **Color grading** — contrast, saturation, dusk warmth, cool shadow toe, vignette, highlight shoulder and subtle grain.
+2. **Bloom** — dedicated Babylon bloom stage; unrelated default-pipeline effects remain disabled.
+3. **Glare** — thresholded radial screen-space scattering toward the projected source sun.
+4. **Motion blur** — restrained radial screen-space blur driven by the source motion flag and vehicle speed. It is an approximation, not the original depth-aware per-pixel blur.
+5. **Depth of field** — depth-aware neighbourhood blur, driven by the source photo-lens aperture and focus. It is an approximation of the original multi-view iris integration.
+6. **Temporal AA/reconstruction candidate** — Babylon TAA initialized first in the camera chain, with history clamping and velocity-prepass reprojection when the backend supports it. Unsupported backends fall back to stationary-camera accumulation rather than unvalidated camera-motion trails.
 
-## Technology boundary
+A combined post-stack test verifies that the optional passes can coexist on one preview camera. This proves construction/lifecycle compatibility under NullEngine; it does not prove visual quality or runtime shader compilation on a physical GPU.
 
-This work is additive. The existing Three.js renderer, route generation, vehicle physics, vehicle assets, world streaming, shaders, and gameplay remain intact. Babylon.js/WebGPU is developed alongside them behind the optional bridge. No renderer or gameplay technology is removed or silently replaced.
+## Visual parity still outstanding
 
-## Verification
+The current Babylon lighting/reflection and post-processing work is a first functional approximation, not pixel parity. STRADA's original renderer still contains custom systems that have not been fully reproduced:
 
-The previous CI run `51675384674` completed successfully: dependency installation, all tests, production build, route verification, portable build and portable verification passed. Browser/GPU visual comparison is still required; automated tests cannot establish shadow softness, reflection quality or frame-time parity.
+- snapped temporal shadow atlas and its per-material integration;
+- scheduled multi-face environment capture and the planar road mirror;
+- original volumetric light shafts and multi-resolution glare extraction;
+- depth-aware, per-pixel motion reprojection and moving-object handling;
+- the complete depth-aware temporal history/reconstruction path;
+- full photo iris integration and original film response.
+
+These remain reference systems in Three.js and must not be removed until a browser/GPU comparison demonstrates acceptable quality and performance.
+
+## Automated verification
+
+Latest full CI run: [`51680088961`](https://github.com/Alexandervari/Strada/actions/runs/51680088961)
+
+The run completed successfully for dependency installation, the full Node test suite, production build, route-data verification, portable build and portable-build verification.
+
+Automated tests do not establish WebGPU shader compilation, WebGL fallback rendering, frame-time cost, shadow softness, reflection fidelity or visual match. No local browser/GPU visual test is claimed here.
+
+## Next acceptance gates
+
+1. Run the optional Babylon preview in a real browser on WebGPU and verify the WebGL fallback.
+2. Compare identical scenes and camera states against the active Three.js renderer: road materials, vehicle paint/glass, shadows, reflections, glare, motion blur, photo DOF and temporal stability.
+3. Profile GPU/CPU frame time, memory and long-session resource cleanup.
+4. Fix visual and lifecycle differences before considering any production handoff.
+
+Do not switch normal startup, delete Three.js, or modify `main` as part of this preview-stage work.
