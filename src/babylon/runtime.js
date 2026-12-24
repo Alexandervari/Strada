@@ -77,6 +77,7 @@ export class BabylonRuntime {
 
     try {
       this.scene = new BABYLON.Scene(engine)
+      this.scene.useRightHandedSystem = true
       this.scene.clearColor = new BABYLON.Color4(0.035, 0.047, 0.063, 1)
 
       this.camera = new BABYLON.FreeCamera(
@@ -121,7 +122,7 @@ export class BabylonRuntime {
   }
 
   resize() {
-    if (!this.disposed) this.engine?.resize()
+    if (!this.disposed) this.engine?.resize?.()
   }
 
   dispose() {
