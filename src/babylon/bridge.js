@@ -12,6 +12,7 @@ import { BabylonColorGrading } from './color-grading.js'
 import { BabylonGlare } from './glare.js'
 import { BabylonMotionBlur } from './motion-blur.js'
 import { BabylonDepthOfField } from './depth-of-field.js'
+import { BabylonTemporalAA } from './temporal-aa.js'
 
 function projectSunToScreen(sourceCamera, sourceSun) {
   if (!sourceCamera?.matrixWorldInverse || !sourceCamera?.projectionMatrix || !sourceSun?.clone) {
@@ -43,6 +44,7 @@ export class BabylonSceneBridge {
     this.glare = null
     this.motionBlur = null
     this.depthOfField = null
+    this.temporalAA = null
     this.disposed = false
   }
 
@@ -58,6 +60,7 @@ export class BabylonSceneBridge {
     this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
     this.motionBlur = new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
     this.depthOfField = new BabylonDepthOfField(scene, this.runtime.camera, this.runtime.engine, this.options.depthOfField)
+    this.temporalAA = new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
     return this
   }
 
@@ -132,6 +135,7 @@ export class BabylonSceneBridge {
       aperture: environment.lensRadius,
       aspect: sourceCamera?.aspect
     })
+    this.temporalAA?.update({ enabled: environment.temporalAA !== false })
     this.effects?.update({
       camera: this.runtime.camera,
       rain: environment.rain,
@@ -161,6 +165,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.effects?.dispose()
     this.effects = null
+    this.temporalAA?.dispose()
+    this.temporalAA = null
     this.depthOfField?.dispose()
     this.depthOfField = null
     this.motionBlur?.dispose()
