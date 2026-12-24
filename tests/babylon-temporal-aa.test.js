@@ -11,6 +11,7 @@ function setup(options = {}) {
   const scene = new Scene(engine)
   const camera = new FreeCamera('test-camera', new Vector3(0, 2, -5), scene)
   scene.activeCamera = camera
+  if (options.prePassRenderer) scene.prePassRenderer = options.prePassRenderer
   const temporalAA = new BabylonTemporalAA(scene, camera, options)
   return { engine, scene, camera, temporalAA }
 }
@@ -29,7 +30,7 @@ test('creates a separate temporal accumulation pipeline with safe history defaul
   engine.dispose()
 })
 
-test('enables velocity reprojection when a pre-pass renderer is supplied', () => {
+test('enables velocity reprojection when a scene pre-pass renderer is available', () => {
   const prePassRenderer = {}
   const { engine, scene, temporalAA } = setup({ prePassRenderer })
   assert.equal(temporalAA.prePassRenderer, prePassRenderer)
