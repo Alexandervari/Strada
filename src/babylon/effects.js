@@ -1,6 +1,7 @@
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
-import { Color3, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 
 const B = { MeshBuilder, StandardMaterial, Color3, Vector3, Mesh }
