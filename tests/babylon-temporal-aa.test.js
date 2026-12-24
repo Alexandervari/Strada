@@ -11,12 +11,11 @@ function setup(options = {}) {
   const scene = new Scene(engine)
   const camera = new FreeCamera('test-camera', new Vector3(0, 2, -5), scene)
   scene.activeCamera = camera
-  if (options.prePassRenderer) scene.prePassRenderer = options.prePassRenderer
   const temporalAA = new BabylonTemporalAA(scene, camera, options)
   return { engine, scene, camera, temporalAA }
 }
 
-test('creates a separate temporal accumulation pipeline with safe history defaults', () => {
+test('creates temporal accumulation and safely falls back when velocity prepass is unavailable', () => {
   const { engine, scene, temporalAA } = setup()
   assert.ok(temporalAA.pipeline)
   assert.equal(temporalAA.pipeline.name, 'strada-temporal-aa')
@@ -25,15 +24,26 @@ test('creates a separate temporal accumulation pipeline with safe history defaul
   assert.equal(temporalAA.pipeline.clampHistory, true)
   assert.equal(temporalAA.pipeline.reprojectHistory, false)
   assert.equal(temporalAA.pipeline.disableOnCameraMove, true)
+  assert.equal(temporalAA.options.reprojectHistory, false)
   temporalAA.dispose()
   scene.dispose()
   engine.dispose()
 })
 
-test('enables velocity reprojection when a scene pre-pass renderer is available', () => {
+test('enables velocity reprojection when Babylon accepts a scene pre-pass renderer', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const camera = new FreeCamera('test-camera', new Vector3(0, 2, -5), scene)
+  scene.activeCamera = camera
   const prePassRenderer = {}
-  const { engine, scene, temporalAA } = setup({ prePassRenderer })
-  assert.equal(temporalAA.prePassRenderer, prePassRenderer)
+  scene.enablePrePassRenderer = () => {
+    scene.prePassRenderer = prePassRenderer
+    return prePassRenderer
+  }
+  scene.disablePrePassRenderer = () => {
+    scene.prePassRenderer = null
+  }
+  const temporalAA = new BabylonTemporalAA(scene, camera, { reprojectHistory: true })
   assert.equal(temporalAA.pipeline.reprojectHistory, true)
   assert.equal(temporalAA.pipeline.clampHistory, true)
   assert.equal(temporalAA.pipeline.disableOnCameraMove, false)
