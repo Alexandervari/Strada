@@ -11,6 +11,7 @@ import { BabylonBloom } from './bloom.js'
 import { BabylonColorGrading } from './color-grading.js'
 import { BabylonGlare } from './glare.js'
 import { BabylonMotionBlur } from './motion-blur.js'
+import { BabylonDepthOfField } from './depth-of-field.js'
 
 function projectSunToScreen(sourceCamera, sourceSun) {
   if (!sourceCamera?.matrixWorldInverse || !sourceCamera?.projectionMatrix || !sourceSun?.clone) {
@@ -41,6 +42,7 @@ export class BabylonSceneBridge {
     this.colorGrading = null
     this.glare = null
     this.motionBlur = null
+    this.depthOfField = null
     this.disposed = false
   }
 
@@ -55,6 +57,7 @@ export class BabylonSceneBridge {
     this.colorGrading = new BabylonColorGrading(scene, this.runtime.camera, this.runtime.engine, this.options.colorGrading)
     this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
     this.motionBlur = new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
+    this.depthOfField = new BabylonDepthOfField(scene, this.runtime.camera, this.runtime.engine, this.options.depthOfField)
     return this
   }
 
@@ -119,6 +122,16 @@ export class BabylonSceneBridge {
       enabled: environment.motion,
       aspect: sourceCamera?.aspect
     })
+    const far = environment.cameraFar
+    const focusDistance = Number.isFinite(environment.lensFocus) && Number.isFinite(far) && far > 0
+      ? environment.lensFocus / far
+      : undefined
+    this.depthOfField?.update({
+      enabled: !!environment.still && Number.isFinite(environment.lensRadius) && environment.lensRadius > 0,
+      focusDistance,
+      aperture: environment.lensRadius,
+      aspect: sourceCamera?.aspect
+    })
     this.effects?.update({
       camera: this.runtime.camera,
       rain: environment.rain,
@@ -148,6 +161,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.effects?.dispose()
     this.effects = null
+    this.depthOfField?.dispose()
+    this.depthOfField = null
     this.motionBlur?.dispose()
     this.motionBlur = null
     this.glare?.dispose()
