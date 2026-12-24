@@ -10,9 +10,10 @@ export class BabylonTemporalAA {
       throw new TypeError('A Babylon scene and camera are required')
     }
 
+    const existingPrePassRenderer = options.prePassRenderer || scene.prePassRenderer || null
     this.scene = scene
-    this.ownsPrePassRenderer = !options.prePassRenderer
-    this.prePassRenderer = options.prePassRenderer || scene.enablePrePassRenderer?.() || null
+    this.ownsPrePassRenderer = !existingPrePassRenderer
+    this.prePassRenderer = existingPrePassRenderer || scene.enablePrePassRenderer?.() || null
     const canReproject = !!this.prePassRenderer
 
     this.options = {
@@ -39,10 +40,10 @@ export class BabylonTemporalAA {
     this.pipeline.samples = p.samples
     this.pipeline.factor = p.factor
     this.pipeline.clampHistory = p.clampHistory
-    // Reprojection is enabled only when a pre-pass renderer can provide
-    // per-pixel velocity. Without it, camera movement disables history to
-    // avoid ghost trails from stale screen-space samples.
-    this.pipeline.reprojectHistory = p.reprojectHistory && !!this.prePassRenderer
+    // Reprojection is enabled only when the scene has a pre-pass renderer
+    // that can provide per-pixel velocity. Without it, camera movement
+    // disables history to avoid ghost trails from stale screen-space samples.
+    this.pipeline.reprojectHistory = p.reprojectHistory && !!this.scene.prePassRenderer
     this.pipeline.disableOnCameraMove = p.disableOnCameraMove
   }
 
