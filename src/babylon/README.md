@@ -26,7 +26,7 @@ The environment reflection probe follows the vehicle rather than the chase camer
 
 The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports are introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
 
-`temporal-aa.js` is initialized first because Babylon requires its TAA pipeline to be first in the camera's post-process chain. It uses an 8-sample history, color clamping and Babylon's velocity pre-pass when the backend supports it. On unsupported backends it falls back to stationary-camera accumulation rather than enabling unverified reprojection. This is the temporal reconstruction candidate; browser/GPU validation is still needed before replacing STRADA's original depth-aware history path.
+`temporal-aa.js` is initialized first because Babylon requires its TAA pipeline to be first in the camera's post-process chain. It uses an 8-sample history and color clamping. WebGL2 uses the velocity pre-pass for history reprojection. Babylon 9.40.0's WebGPU engine does not expose the MRT allocation required by this pre-pass, so WebGPU safely disables reprojection and turns off history during camera movement instead of producing unvalidated trails.
 
 `color-grading.js` ports contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain.
 
@@ -44,4 +44,6 @@ The existing renderer loop contains optional bridge synchronization hooks, but t
 
 ## Testing
 
-Node tests use Babylon's `NullEngine` or injected compatible classes to validate lifecycle, data conversion and state synchronization without requiring a physical GPU. A browser/GPU comparison is still required for visual quality and performance.
+The Node suite uses Babylon's `NullEngine` or injected compatible classes for lifecycle and data-boundary tests. A Playwright smoke test also launches Chromium with SwiftShader and renders the full post-processing stack through both the WebGPU runtime and WebGL2 fallback. It checks shader/runtime errors, depth-texture availability, temporal reprojection capability and cleanup.
+
+This browser test is a software-GPU smoke test, not a visual-quality or performance comparison on physical hardware. The preview must still be compared side-by-side with the active Three.js renderer on the target GPU.
