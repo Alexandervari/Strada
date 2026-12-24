@@ -1,7 +1,8 @@
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
-import { Color3, Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js'
+import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 
 const BabylonCore = { MeshBuilder, TransformNode, StandardMaterial, Color3, Vector3, Quaternion }
 
