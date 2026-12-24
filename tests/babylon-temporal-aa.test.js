@@ -15,7 +15,7 @@ function setup(options = {}) {
   return { engine, scene, camera, temporalAA }
 }
 
-test('creates a separate temporal accumulation pipeline', () => {
+test('creates a separate temporal accumulation pipeline with safe history defaults', () => {
   const { engine, scene, temporalAA } = setup()
   assert.ok(temporalAA.pipeline)
   assert.equal(temporalAA.pipeline.name, 'strada-temporal-aa')
@@ -24,6 +24,18 @@ test('creates a separate temporal accumulation pipeline', () => {
   assert.equal(temporalAA.pipeline.clampHistory, true)
   assert.equal(temporalAA.pipeline.reprojectHistory, false)
   assert.equal(temporalAA.pipeline.disableOnCameraMove, true)
+  temporalAA.dispose()
+  scene.dispose()
+  engine.dispose()
+})
+
+test('enables velocity reprojection when a pre-pass renderer is supplied', () => {
+  const prePassRenderer = {}
+  const { engine, scene, temporalAA } = setup({ prePassRenderer })
+  assert.equal(temporalAA.prePassRenderer, prePassRenderer)
+  assert.equal(temporalAA.pipeline.reprojectHistory, true)
+  assert.equal(temporalAA.pipeline.clampHistory, true)
+  assert.equal(temporalAA.pipeline.disableOnCameraMove, false)
   temporalAA.dispose()
   scene.dispose()
   engine.dispose()
