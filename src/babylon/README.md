@@ -36,7 +36,7 @@ The original `Optics` implementation is intentionally not copied as one monolith
 
 `depth-of-field.js` is the fifth isolated pass. It uses Babylon's scene depth renderer and depth-aware neighbourhood taps to blur out-of-focus surfaces. It follows the original lens contract: it is enabled only during still/photo exposure when the source lens aperture is non-zero, and its focus target comes from the source lens distance. This first pass is an approximation of the original multi-view iris integration.
 
-The remaining major stage is depth-aware temporal reconstruction. It requires a dedicated history-buffer lifecycle and reprojection validation; it will not be represented by a fake one-frame blur or silently enabled without testing.
+`temporal-aa.js` is the sixth temporal pass. It uses Babylon's TAA rendering pipeline with history clamping. Camera motion disables accumulation to avoid unvalidated trails. Per-pixel history reprojection remains off until the Babylon scene has a verified velocity buffer. This is a safe temporal antialiasing stage, not yet a full replacement for STRADA's depth-aware temporal reconstruction.
 
 ## Live application boundary
 
