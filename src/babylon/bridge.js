@@ -9,6 +9,20 @@ import {
 import { BabylonEffects } from './effects.js'
 import { BabylonBloom } from './bloom.js'
 import { BabylonColorGrading } from './color-grading.js'
+import { BabylonGlare } from './glare.js'
+
+function projectSunToScreen(sourceCamera, sourceSun) {
+  if (!sourceCamera?.matrixWorldInverse || !sourceCamera?.projectionMatrix || !sourceSun?.clone) {
+    return null
+  }
+  const direction = sourceSun.clone().transformDirection(sourceCamera.matrixWorldInverse)
+  const lightDepth = -direction.z
+  direction.applyMatrix4(sourceCamera.projectionMatrix)
+  return {
+    lightPosition: { x: direction.x * 0.5 + 0.5, y: direction.y * 0.5 + 0.5 },
+    lightDepth
+  }
+}
 
 export class BabylonSceneBridge {
   constructor(canvas, options = {}) {
@@ -24,6 +38,7 @@ export class BabylonSceneBridge {
     this.effects = null
     this.bloom = null
     this.colorGrading = null
+    this.glare = null
     this.disposed = false
   }
 
@@ -36,6 +51,7 @@ export class BabylonSceneBridge {
     this.effects = new BabylonEffects(scene, this.options.effects)
     this.bloom = new BabylonBloom(scene, this.runtime.camera, this.options.bloom)
     this.colorGrading = new BabylonColorGrading(scene, this.runtime.camera, this.runtime.engine, this.options.colorGrading)
+    this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
     return this
   }
 
@@ -86,8 +102,15 @@ export class BabylonSceneBridge {
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
     syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle)
     const dusk = environment.uniforms?.dusk?.value ?? environment.uniforms?.dusk ?? 0
+    const projectedSun = projectSunToScreen(sourceCamera, environment.uniforms?.sun?.value)
     this.bloom?.update({ dusk, rain: environment.rain })
     this.colorGrading?.update({ dusk, rain: environment.rain, time: environment.time })
+    this.glare?.update({
+      ...projectedSun,
+      aspect: sourceCamera?.aspect,
+      dusk,
+      rain: environment.rain
+    })
     this.effects?.update({
       camera: this.runtime.camera,
       rain: environment.rain,
@@ -117,6 +140,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.effects?.dispose()
     this.effects = null
+    this.glare?.dispose()
+    this.glare = null
     this.bloom?.dispose()
     this.bloom = null
     this.colorGrading?.dispose()
