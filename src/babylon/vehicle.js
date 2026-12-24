@@ -52,7 +52,7 @@ export function createVehicleProxy(scene, options = {}) {
 function attributeValues(attribute, size) {
   const values = new Float32Array(attribute.count * size)
   for (let i = 0; i < attribute.count; i++) {
-    for (let axis = 0; axis < size; axis++) values[i * size + axis] = attribute.getComponent(i, axis)
+    for (let axis = 0; axis < size; axis++) values[i * size + axis] = attribute[['getX', 'getY', 'getZ', 'getW'][axis]](i)
   }
   return values
 }
