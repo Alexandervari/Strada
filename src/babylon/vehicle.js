@@ -1,10 +1,12 @@
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js'
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js'
 import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 
-const BabylonCore = { MeshBuilder, TransformNode, StandardMaterial, Color3, Vector3, Quaternion }
+const BabylonCore = { MeshBuilder, Mesh, TransformNode, VertexData, StandardMaterial, Color3, Vector3, Quaternion }
 
 export function createVehicleProxy(scene, options = {}) {
   if (!scene) throw new TypeError('A Babylon scene is required')
@@ -47,6 +49,86 @@ export function createVehicleProxy(scene, options = {}) {
   return root
 }
 
+function attributeValues(attribute, size) {
+  const values = new Float32Array(attribute.count * size)
+  for (let i = 0; i < attribute.count; i++) {
+    for (let axis = 0; axis < size; axis++) values[i * size + axis] = attribute.getComponent(i, axis)
+  }
+  return values
+}
+
+function copyLocalTransform(target, source, B) {
+  const p = source.position
+  if (p) target.position.set(p.x, p.y, p.z)
+  const q = source.quaternion
+  if (q) {
+    target.rotationQuaternion ||= B.Quaternion.Identity()
+    target.rotationQuaternion.set(q.x, q.y, q.z, q.w)
+  } else if (source.rotation) {
+    target.rotation.set(source.rotation.x, source.rotation.y, source.rotation.z)
+  }
+  const scale = source.scale
+  if (scale) target.scaling.set(scale.x, scale.y, scale.z)
+}
+
+function makeGeometryMesh(scene, source, name, material, B) {
+  const geometry = source.geometry
+  const position = geometry?.attributes?.position
+  const index = geometry?.index
+  if (!position || !index) return null
+
+  const mesh = new B.Mesh(name, scene)
+  const data = new B.VertexData()
+  data.positions = attributeValues(position, 3)
+  if (geometry.attributes.normal) data.normals = attributeValues(geometry.attributes.normal, 3)
+  if (geometry.attributes.uv) data.uvs = attributeValues(geometry.attributes.uv, 2)
+  data.indices = Array.from(index.array)
+  data.applyToMesh(mesh, false)
+  mesh.material = material
+  mesh.isPickable = false
+  return mesh
+}
+
+// Mirrors the real STRADA Motor shell and wheel geometry into Babylon.
+// The original Three.js objects remain the owners of simulation and animation.
+export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore) {
+  if (!scene || !source?.shell || !source?.rims) throw new TypeError('A STRADA Motor instance is required')
+  const B = BABYLON
+  const root = new B.TransformNode('strada-live-vehicle', scene)
+  root.rotationQuaternion = B.Quaternion.Identity()
+
+  const paint = new B.StandardMaterial('strada-live-vehicle-paint', scene)
+  paint.diffuseColor = new B.Color3(0.39, 0.41, 0.45)
+  paint.specularColor = new B.Color3(0.42, 0.42, 0.42)
+  const rubber = new B.StandardMaterial('strada-live-vehicle-rubber', scene)
+  rubber.diffuseColor = new B.Color3(0.025, 0.027, 0.03)
+
+  const parts = []
+  const shell = makeGeometryMesh(scene, source.shell, 'strada-live-vehicle-shell', paint, B)
+  if (shell) {
+    shell.parent = root
+    parts.push({ source: source.shell, mesh: shell })
+  }
+  source.rims.forEach((wheel, index) => {
+    const mesh = makeGeometryMesh(scene, wheel, 'strada-live-wheel-' + index, rubber, B)
+    if (!mesh) return
+    mesh.parent = root
+    parts.push({ source: wheel, mesh })
+  })
+
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, materials: [paint, rubber] }
+  syncVehicleMirror(root, source, B)
+  return root
+}
+
+export function syncVehicleMirror(root, source = root?.metadata?.source, BABYLON = BabylonCore) {
+  if (!root || !source) return
+  copyLocalTransform(root, source, BABYLON)
+  for (const part of root.metadata?.parts || []) copyLocalTransform(part.mesh, part.source, BABYLON)
+  const tint = source.params?.paintRGB?.value
+  if (tint) root.metadata.materials[0].diffuseColor.set(tint.r, tint.g, tint.b)
+}
+
 export function syncVehicleProxy(proxy, source, BABYLON = BabylonCore) {
   if (!proxy || !source) return
   const p = source.position
@@ -62,6 +144,22 @@ export function syncVehicleProxy(proxy, source, BABYLON = BabylonCore) {
   const wheels = proxy.metadata?.wheels || []
   const spin = source.userData?.wheelRotation ?? source.wheelRotation ?? 0
   for (const wheel of wheels) wheel.rotation.x = spin
+}
+
+export function syncBabylonCamera(camera, source, BABYLON = BabylonCore) {
+  if (!camera || !source) return
+  const p = source.position
+  if (p) camera.position.set(p.x, p.y, p.z)
+  const q = source.quaternion
+  if (q) {
+    camera.rotationQuaternion ||= BABYLON.Quaternion.Identity()
+    camera.rotationQuaternion.set(q.x, q.y, q.z, q.w)
+  } else if (source.rotation) {
+    camera.rotation.set(source.rotation.x, source.rotation.y, source.rotation.z)
+  }
+  if (Number.isFinite(source.fov)) camera.fov = source.fov * Math.PI / 180
+  if (Number.isFinite(source.near)) camera.minZ = source.near
+  if (Number.isFinite(source.far)) camera.maxZ = source.far
 }
 
 export function updateFollowCamera(camera, vehicle, deltaSeconds, options = {}, BABYLON = BabylonCore) {
