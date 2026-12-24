@@ -76,6 +76,9 @@ export class BabylonDepthOfField {
       false,
       Texture.NEAREST_SAMPLINGMODE
     )
+    if (!this.depthRenderer?.getDepthMap) {
+      throw new Error('A compatible Babylon depth renderer is required for depth of field')
+    }
 
     this.options = {
       focusDistance: options.focusDistance ?? 0.85,
