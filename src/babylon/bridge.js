@@ -243,7 +243,10 @@ export class BabylonSceneBridge {
       }
     }
     for (const root of this.chunks.values()) append(root)
-    for (const root of this.worldMirrors.values()) append(root)
+    for (const root of this.worldMirrors.values()) {
+      if (root.metadata?.source?.name === 'Verona | driver compartment') continue
+      append(root)
+    }
     append(this.vehicle)
     for (const root of this.trafficMirrors.values()) append(root)
     this.rearViewTexture.renderList = meshes
