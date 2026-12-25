@@ -362,7 +362,7 @@ export function createBabylonWorldMirror(scene, source, name = 'world') {
   const signature = topology(source)
   if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) buildNode(source, scene, root, state)
   else for (const child of source.children || []) buildNode(child, scene, root, state)
-  copyTransform(root, source)
+  if (!(source.isMesh || source.isSkinnedMesh || source.isInstancedMesh)) copyTransform(root, source)
   state.signature = signature
   root.metadata = { kind: 'strada-world-mirror', source, state }
   return root
@@ -382,7 +382,7 @@ export function syncBabylonWorldMirror(root, source) {
     else for (const child of source.children || []) buildNode(child, scene, root, state)
     state.signature = signature
   }
-  copyTransform(root, source)
+  if (!(source.isMesh || source.isSkinnedMesh || source.isInstancedMesh)) copyTransform(root, source)
   for (const [object, node] of state.nodes) {
     copyTransform(node, object)
     if (object.geometry?.attributes?.position && node.metadata?.geometryVersions) syncDynamicGeometry(object, node)
