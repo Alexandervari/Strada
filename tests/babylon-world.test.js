@@ -142,3 +142,33 @@ test('preserves material groups for buildings and other multi-material world mes
   scene.dispose()
   engine.dispose()
 })
+
+
+test('synchronizes live world material colour, opacity and roughness', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const sourceMesh = mesh('weathered-building')
+  const sourceMaterial = sourceMesh.material
+  const source = {
+    uuid: 'weather-root',
+    name: 'weather-root',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [sourceMesh]
+  }
+  const mirror = createBabylonWorldMirror(scene, source, 'weather')
+  const converted = mirror.getChildMeshes()[0].material
+  sourceMaterial.color.r = 0.85
+  sourceMaterial.color.g = 0.25
+  sourceMaterial.opacity = 0.42
+  sourceMaterial.roughness = 0.15
+  syncBabylonWorldMirror(mirror, source)
+  assert.equal(converted.diffuseColor.r, 0.85)
+  assert.equal(converted.diffuseColor.g, 0.25)
+  assert.equal(converted.alpha, 0.42)
+  assert.ok(converted.specularPower > 100)
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
