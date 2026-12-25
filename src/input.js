@@ -92,7 +92,7 @@ export class Input {
           if(!app.audio.ac)app.audio.start()
           if(code){
             if(app.menu.page)app.menu.key(code)
-            else if(commands[code])app.action(commands[code])
+            else if(commands[code]&&!(pad.mapping==='standard'&&i===1))app.action(commands[code])
           }
         }
         this.pressed[i]=active
