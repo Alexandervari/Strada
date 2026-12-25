@@ -34,7 +34,7 @@ export function createBabylonLighting(scene, options = {}, BABYLON = B) {
   shadows.darkness = options.darkness ?? 0.34
   shadows.forceBackFacesOnly = false
 
-  return { scene, ambient, sun, shadows, casters: new Set(), disposed: false }
+  return { scene, ambient, sun, shadows, casters: new Set(), rootCasters: new Map(), disposed: false }
 }
 
 export function syncBabylonLighting(rig, source = {}, camera) {
@@ -63,22 +63,33 @@ export function syncBabylonLighting(rig, source = {}, camera) {
 
 export function registerBabylonShadowCasters(rig, root, receive = true) {
   if (!rig || rig.disposed || !root) return
-  const meshes = root.getChildMeshes?.(false) || []
+  const meshes = new Set(root.getChildMeshes?.(false) || [])
+  const previous = rig.rootCasters.get(root) || new Set()
+
+  // Environment roots can replace streamed meshes when their source topology
+  // changes. Reconcile this root's casters so disposed meshes never remain in
+  // the shadow generator and newly-created meshes begin casting immediately.
+  for (const mesh of previous) {
+    if (meshes.has(mesh)) continue
+    if (rig.casters.delete(mesh)) rig.shadows.removeShadowCaster(mesh, false)
+  }
   for (const mesh of meshes) {
     if (receive) mesh.receiveShadows = true
     if (rig.casters.has(mesh)) continue
     rig.shadows.addShadowCaster(mesh, false)
     rig.casters.add(mesh)
   }
+  rig.rootCasters.set(root, meshes)
 }
 
 export function unregisterBabylonShadowCasters(rig, root) {
   if (!rig || !root) return
-  const meshes = root.getChildMeshes?.(false) || []
+  const meshes = rig.rootCasters.get(root) || new Set(root.getChildMeshes?.(false) || [])
   for (const mesh of meshes) {
     if (!rig.casters.delete(mesh)) continue
     rig.shadows.removeShadowCaster(mesh, false)
   }
+  rig.rootCasters.delete(root)
 }
 
 export function createBabylonReflections(scene, materials = {}, options = {}, BABYLON = B) {
@@ -125,5 +136,6 @@ export function disposeBabylonLighting(rig, reflections) {
     rig.disposed = true
     rig.shadows.dispose()
     rig.casters.clear()
+    rig.rootCasters.clear()
   }
 }
