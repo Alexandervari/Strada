@@ -33,7 +33,8 @@ export class BabylonRuntime {
 
     const { BABYLON, options } = this
     const preferWebGPU = options.preferWebGPU !== false
-    const allowWebGL = options.allowWebGL !== false
+    const requireWebGPU = options.requireWebGPU === true
+    const allowWebGL = !requireWebGPU && options.allowWebGL !== false
     const engineOptions = {
       antialias: false,
       powerPreference: 'high-performance',
@@ -57,6 +58,7 @@ export class BabylonRuntime {
         webGPUError = error
         engine?.dispose()
         engine = null
+        if (requireWebGPU) throw error
       }
     }
 
@@ -72,6 +74,7 @@ export class BabylonRuntime {
 
     if (!engine) {
       if (webGPUError) throw webGPUError
+      if (requireWebGPU) throw new Error('STRADA requires WebGPU, but this device or runtime does not support it')
       throw new Error('No supported Babylon.js rendering backend is available')
     }
 
@@ -113,23 +116,25 @@ export class BabylonRuntime {
 
   bindLifecycle() {
     const notifyLost = event => {
+      if (this.disposed || this.deviceLost) return
+      this.deviceLost = true
       this.options.onDeviceLost?.(event)
     }
 
-    if (this.canvas?.addEventListener) {
+    if (this.backend === 'webgl' && this.canvas?.addEventListener) {
       this.canvas.addEventListener('webglcontextlost', notifyLost)
       this.listeners.push(['webglcontextlost', notifyLost])
     }
 
-    const lost = this.engine?.onContextLostObservable
-    if (lost?.add) {
-      const observer = lost.add(notifyLost)
-      this.observers.push([lost, observer])
+    for (const observable of [this.engine?.onDeviceLostObservable, this.engine?.onContextLostObservable]) {
+      if (!observable?.add) continue
+      const observer = observable.add(notifyLost)
+      this.observers.push([observable, observer])
     }
   }
 
   render() {
-    if (this.disposed) return
+    if (this.disposed || this.deviceLost) return
     this.scene?.render()
   }
 
