@@ -109,6 +109,33 @@ function readAttribute(attribute, size) {
   return values
 }
 
+function captureGeometryVersions(geometry) {
+  const versions = {}
+  for (const name of ['position', 'normal', 'uv', 'uv2', 'color']) {
+    const attribute = geometry?.attributes?.[name]
+    if (attribute) versions[name] = attribute.version
+  }
+  return versions
+}
+
+function syncDynamicGeometry(source, node) {
+  const geometry = source.geometry
+  const previous = node.metadata?.geometryVersions || {}
+  let positionsChanged = false
+  for (const name of ['position', 'normal', 'uv', 'uv2', 'color']) {
+    const attribute = geometry?.attributes?.[name]
+    if (!attribute || attribute.version === undefined || attribute.version === previous[name]) continue
+    const size = name === 'uv' || name === 'uv2' ? 2 : 3
+    const kind = name === 'uv' ? 'uv' : name === 'uv2' ? 'uv2' : name
+    if (!node.getVerticesData(kind)) continue
+    node.updateVerticesData(kind, readAttribute(attribute, size), false, false)
+    previous[name] = attribute.version
+    if (name === 'position') positionsChanged = true
+  }
+  node.metadata.geometryVersions = previous
+  if (positionsChanged) node.refreshBoundingInfo(true)
+}
+
 function materialHasRearView(material) {
   const materials = Array.isArray(material) ? material : [material]
   return materials.some(item => !!item?.uniforms?.rearView)
@@ -234,7 +261,7 @@ function buildNode(source, scene, parent, state) {
       }
       node.isPickable = false
       node.receiveShadows = true
-      node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
+      node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh', geometryVersions: captureGeometryVersions(source.geometry) }
       if (hasRearMirror) createRearMirrorSurfaces(source, node, scene, state)
       if (source.isInstancedMesh && source.count > 0 && typeof source.getMatrixAt === 'function') {
         const matrix = { elements: new Array(16) }
@@ -299,6 +326,7 @@ export function syncBabylonWorldMirror(root, source) {
   copyTransform(root, source)
   for (const [object, node] of state.nodes) {
     copyTransform(node, object)
+    if (object.geometry?.attributes?.position && node.metadata?.geometryVersions) syncDynamicGeometry(object, node)
     if (object.material) {
       const sources = Array.isArray(object.material) ? object.material : [object.material]
       const targets = Array.isArray(node.material?.subMaterials) ? node.material.subMaterials : [node.material]
