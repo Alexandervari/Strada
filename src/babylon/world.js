@@ -321,7 +321,7 @@ export function syncBabylonWorldMirror(root, source) {
 export function disposeBabylonWorldMirror(root) {
   if (!root || root.isDisposed()) return
   const state = root.metadata?.state
-  for (const material of state?.materials?.values?.() || []) material.dispose(false, true)
+  for (const material of state?.materials?.values?.() || []) material.dispose(false, false)
   for (const texture of state?.textures?.values?.() || []) texture.dispose()
   root.dispose(false, false)
 }
