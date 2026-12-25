@@ -92,6 +92,7 @@ function copyGeometry(source, target, excludeRearMirrors = false) {
   data.normals = read(geometry.attributes.normal, 3)
   data.uvs = read(geometry.attributes.uv, 2)
   data.uvs2 = read(geometry.attributes.uv2, 2)
+  data.colors = read(geometry.attributes.color, 3)
   const index = geometry.index?.array
   const indices = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i)
   const finish = geometry.attributes.finish
@@ -175,6 +176,7 @@ function buildNode(source, scene, parent, state) {
     if (copyGeometry(source, node, hasRearMirror)) {
       const material = Array.isArray(source.material) ? source.material[0] : source.material
       node.material = makeMaterial(material, scene, state.materials, state.textures)
+      if (node.material && source.instanceColor) node.material.useVertexColors = true
       node.isPickable = false
       node.receiveShadows = true
       node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
@@ -188,6 +190,17 @@ function buildNode(source, scene, parent, state) {
         }
         node.thinInstanceSetBuffer('matrix', packed, 16, true)
         node.metadata.instanceMatrices = packed
+        if (source.instanceColor?.array) {
+          const colors = new Float32Array(source.count * 4)
+          for (let i = 0; i < source.count; i++) {
+            colors[i * 4] = source.instanceColor.array[i * 3]
+            colors[i * 4 + 1] = source.instanceColor.array[i * 3 + 1]
+            colors[i * 4 + 2] = source.instanceColor.array[i * 3 + 2]
+            colors[i * 4 + 3] = 1
+          }
+          node.thinInstanceSetBuffer('color', colors, 4, true)
+          node.metadata.instanceColors = colors
+        }
       }
     }
   }
@@ -237,6 +250,16 @@ export function syncBabylonWorldMirror(root, source) {
         packed.set(matrix.elements, i * 16)
       }
       node.thinInstanceBufferUpdated('matrix')
+      if (object.instanceColor?.array && node.metadata.instanceColors) {
+        const colors = node.metadata.instanceColors
+        for (let i = 0; i < object.count; i++) {
+          colors[i * 4] = object.instanceColor.array[i * 3]
+          colors[i * 4 + 1] = object.instanceColor.array[i * 3 + 1]
+          colors[i * 4 + 2] = object.instanceColor.array[i * 3 + 2]
+          colors[i * 4 + 3] = 1
+        }
+        node.thinInstanceBufferUpdated('color')
+      }
     }
   }
 }
