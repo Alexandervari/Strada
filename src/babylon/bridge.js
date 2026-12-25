@@ -36,6 +36,7 @@ export class BabylonSceneBridge {
     this.chunks = new Map()
     this.vehicle = null
     this.sourceVehicle = null
+    this.trafficMirrors = new Map()
     this.lighting = null
     this.reflections = null
     this.effects = null
@@ -122,10 +123,38 @@ export class BabylonSceneBridge {
     registerBabylonShadowCasters(this.lighting, this.vehicle, false)
   }
 
+  syncTraffic(sources = []) {
+    if (!this.runtime || this.disposed) return
+    const limit = this.options.profile === 'migration'
+      ? (this.options.maxTrafficVehicles ?? 6)
+      : (this.options.maxTrafficVehicles ?? 16)
+    const active = new Set()
+    let count = 0
+    for (const source of sources) {
+      if (!source || count >= limit) continue
+      active.add(source)
+      let mirror = this.trafficMirrors.get(source)
+      if (!mirror) {
+        mirror = createBabylonVehicleMirror(this.runtime.scene, source)
+        this.trafficMirrors.set(source, mirror)
+        registerBabylonShadowCasters(this.lighting, mirror, false)
+      }
+      syncVehicleMirror(mirror, source)
+      count++
+    }
+    for (const [source, mirror] of this.trafficMirrors) {
+      if (active.has(source)) continue
+      unregisterBabylonShadowCasters(this.lighting, mirror)
+      mirror.dispose(false, false)
+      this.trafficMirrors.delete(source)
+    }
+  }
+
   syncFrame(sourceVehicle, sourceCamera, environment = {}) {
     if (!this.runtime || this.disposed) return
     this.setVehicle(sourceVehicle)
     if (this.vehicle) syncVehicleMirror(this.vehicle, sourceVehicle)
+    this.syncTraffic(environment.traffic)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
     syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle)
@@ -180,6 +209,11 @@ export class BabylonSceneBridge {
       unregisterBabylonShadowCasters(this.lighting, this.vehicle)
       this.vehicle.dispose(false, false)
     }
+    for (const mirror of this.trafficMirrors.values()) {
+      unregisterBabylonShadowCasters(this.lighting, mirror)
+      mirror.dispose(false, false)
+    }
+    this.trafficMirrors.clear()
     this.vehicle = null
     this.sourceVehicle = null
     this.effects?.dispose()
