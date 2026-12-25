@@ -149,7 +149,8 @@ export function createBabylonWorldMirror(scene, source, name = 'world') {
 export function syncBabylonWorldMirror(root, source) {
   if (!root || !source || root.isDisposed()) return
   const state = root.metadata.state
-  const signature = topology(source)
+  state.frame = (state.frame || 0) + 1
+  const signature = state.frame % 30 === 0 ? topology(source) : state.signature
   if (signature !== state.signature) {
     const scene = root.getScene()
     for (const child of [...root.getChildren()]) child.dispose(false, false)
