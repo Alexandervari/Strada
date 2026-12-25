@@ -1,7 +1,7 @@
 import {clamp} from './route.js'
 import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
-import {layoutForGamepad,buttonValue,axisValue} from './gamepad.js'
+import {layoutForGamepad,buttonValue,axisValue,applyDeadzone,DEADZONE_LEVELS,SENSITIVITY_LEVELS} from './gamepad.js'
 
 const commands={
   Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
@@ -13,7 +13,12 @@ const directions={
   KeyQ:'lookLeft',KeyE:'lookRight',KeyB:'back'
 }
 const menuKeys=new Set(['KeyG','Enter','Equal','Minus','NumpadAdd','NumpadSubtract'])
-const deadZone=x=>Math.sign(x)*clamp((Math.abs(x)-.098)/.902,0,1)
+let appPrefs={}
+const calibrated=value=>applyDeadzone(
+  value,
+  DEADZONE_LEVELS[appPrefs.padDeadzone]??.08,
+  SENSITIVITY_LEVELS[appPrefs.padSensitivity]??1
+)
 export class Input {
   constructor(app){
     this.app=app
@@ -65,6 +70,7 @@ export class Input {
   }
   read(){
     const {app,values:v}=this
+    appPrefs=app.prefs
     v.turn=v.throttle=v.brake=v.hand=v.look=v.back=0
     const apply=type=>{
       if(type==='left')v.turn--
@@ -77,7 +83,7 @@ export class Input {
     if(this.readPads)try{pads=navigator.getGamepads?.()}catch{this.readPads=false}
     this.pad=null
     if(pads)for(const pad of pads)if(pad?.connected){
-      const layout=layoutForGamepad(pad)
+      const layout=layoutForGamepad(pad,app.prefs.padLayout)
       this.pad=pad
       for(let i=0;i<layout.buttons.length;i++){
         const active=buttonValue(pad,i)>.52
@@ -98,11 +104,11 @@ export class Input {
         this.pressed[i]=active
       }
       if(!app.menu.page){
-        v.turn=deadZone(axisValue(pad,layout.steeringAxis))
-        v.brake=deadZone(buttonValue(pad,layout.brakeButton))
-        v.throttle=deadZone(buttonValue(pad,layout.throttleButton))
+        v.turn=calibrated(axisValue(pad,layout.steeringAxis))
+        v.brake=calibrated(buttonValue(pad,layout.brakeButton))
+        v.throttle=calibrated(buttonValue(pad,layout.throttleButton))
         v.hand=buttonValue(pad,layout.handbrakeButton)
-        v.look=deadZone(axisValue(pad,layout.lookAxis))
+        v.look=calibrated(axisValue(pad,layout.lookAxis))
         v.back=(!app.prefs.gearbox&&buttonValue(pad,5)>.49)||axisValue(pad,layout.backAxis)>.69?1:0
         if(v.throttle||v.brake||v.hand||v.look||v.back||Math.abs(v.turn)>.12)this.controller=true
         if((v.throttle||v.brake)&&!app.audio.ac)app.audio.start()
