@@ -151,7 +151,8 @@ export class BabylonSceneBridge {
           if (mesh.material && this.reflections?.probe?.cubeTexture) mesh.material.reflectionTexture = this.reflections.probe.cubeTexture
         }
       }
-      syncBabylonWorldMirror(mirror, source)
+      const topologyChanged = syncBabylonWorldMirror(mirror, source)
+      if (topologyChanged) registerBabylonShadowCasters(this.lighting, mirror, true)
     }
     for (const [source, mirror] of this.worldMirrors) {
       if (active.has(source)) continue
