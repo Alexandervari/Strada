@@ -128,6 +128,22 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
     data.positions = read(position, 3)
     data.normals = read(normals, 3)
     data.uvs = read(uv, 2)
+    if (data.uvs && position) {
+      const local = read(position, 3)
+      for (let i = 0; i < position.count; i++) {
+        const pX = data.uvs[i * 2] - 0.5
+        const pY = data.uvs[i * 2 + 1] - 0.5
+        const left = local[i * 3] < 0
+        const wing = surface === 25
+        const centerX = wing ? (left ? 0.707 : 0.293) : 0.5
+        const centerY = wing ? 0.486 : 0.501
+        const scaleX = wing ? 0.44 : 0.853
+        const scaleY = wing ? 0.77 : 0.795
+        const curvature = 1 + (pX * pX + pY * pY) * (wing ? 0.128 : 0.055)
+        data.uvs[i * 2] = centerX - pX * scaleX * curvature
+        data.uvs[i * 2 + 1] = centerY + pY * scaleY * curvature
+      }
+    }
     data.indices = indices
     data.applyToMesh(mirror, false)
     mirror.parent = parent
@@ -138,7 +154,7 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
     if (!material) {
       material = new StandardMaterial('strada-cockpit-rear-mirror-' + surface, scene)
       material.diffuseTexture = scene.metadata?.stradaRearViewTexture || null
-      material.emissiveTexture = scene.metadata?.stradaRearViewTexture || null
+      material.emissiveColor = new Color3(0, 0, 0)
       material.disableLighting = true
       material.backFaceCulling = false
       material.specularColor = new Color3(0, 0, 0)
