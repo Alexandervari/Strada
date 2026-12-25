@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {STANDARD_PAD,PLAYSTATION_USB_PAD,layoutForGamepad,buttonValue,axisValue,applyDeadzone} from '../src/gamepad.js'
+import {STANDARD_PAD,PLAYSTATION_USB_PAD,layoutForGamepad,menuButtonCode,buttonValue,axisValue,applyDeadzone} from '../src/gamepad.js'
 
 test('standard-mapped controllers keep the existing Xbox-style layout',()=>{
   assert.equal(layoutForGamepad({mapping:'standard'}),STANDARD_PAD)
@@ -49,4 +49,30 @@ test('steering deadzone removes drift and sensitivity shapes the response',()=>{
   assert.equal(applyDeadzone(-1,.08,1),-1)
   assert.equal(applyDeadzone(NaN,.08,1),0)
   assert.ok(applyDeadzone(.5,.08,1.25)>applyDeadzone(.5,.08,.75))
+})
+
+test('PlayStation USB controllers use Cross to select and Circle to go back in menus',()=>{
+  const pad={mapping:''}
+  assert.equal(menuButtonCode(pad,1,0),'Enter')
+  assert.equal(menuButtonCode(pad,2,0),'Escape')
+  assert.equal(menuButtonCode(pad,12,0),'ArrowUp')
+  assert.equal(menuButtonCode(pad,13,0),'ArrowDown')
+  assert.equal(menuButtonCode(pad,14,0),'ArrowLeft')
+  assert.equal(menuButtonCode(pad,15,0),'ArrowRight')
+  assert.equal(menuButtonCode(pad,4,0),'KeyQ')
+  assert.equal(menuButtonCode(pad,5,0),'KeyE')
+})
+
+test('standard-mapped controllers use A to select and B to go back in menus',()=>{
+  const pad={mapping:'standard'}
+  assert.equal(menuButtonCode(pad,0,0),'Enter')
+  assert.equal(menuButtonCode(pad,1,0),'Escape')
+  assert.equal(menuButtonCode(pad,12,0),'ArrowUp')
+  assert.equal(menuButtonCode(pad,15,0),'ArrowRight')
+})
+
+test('forced PlayStation layout keeps PlayStation menu navigation on standard-mapped pads',()=>{
+  const pad={mapping:'standard'}
+  assert.equal(menuButtonCode(pad,1,1),'Enter')
+  assert.equal(menuButtonCode(pad,2,1),'Escape')
 })
