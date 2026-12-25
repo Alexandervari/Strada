@@ -52,16 +52,34 @@ export class BabylonSceneBridge {
     this.runtime = await createBabylonRuntime(this.canvas, undefined, this.options)
     const scene = this.runtime.scene
     // Babylon's TAA pipeline must be attached before the other post-processes.
-    this.temporalAA = new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
+    const migrationProfile = this.options.profile === 'migration'
+    this.temporalAA = migrationProfile ? null : new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
     this.materials = createRoadMaterials(scene)
-    this.lighting = createBabylonLighting(scene, this.options.lighting)
-    this.reflections = createBabylonReflections(scene, this.materials, this.options.reflections)
-    this.effects = new BabylonEffects(scene, this.options.effects)
-    this.bloom = new BabylonBloom(scene, this.runtime.camera, this.options.bloom)
+    this.lighting = createBabylonLighting(scene, {
+      shadowMapSize: migrationProfile ? 1024 : undefined,
+      blurKernel: migrationProfile ? 4 : undefined,
+      ...(this.options.lighting || {})
+    })
+    this.reflections = createBabylonReflections(scene, this.materials, {
+      size: migrationProfile ? 128 : undefined,
+      refreshRate: migrationProfile ? 4 : undefined,
+      ...(this.options.reflections || {})
+    })
+    this.effects = new BabylonEffects(scene, {
+      rainCount: migrationProfile ? 24 : undefined,
+      smokeCount: migrationProfile ? 24 : undefined,
+      sparkCount: migrationProfile ? 16 : undefined,
+      ...(this.options.effects || {})
+    })
+    this.bloom = new BabylonBloom(scene, this.runtime.camera, {
+      scale: migrationProfile ? 0.35 : undefined,
+      kernel: migrationProfile ? 32 : undefined,
+      ...(this.options.bloom || {})
+    })
     this.colorGrading = new BabylonColorGrading(scene, this.runtime.camera, this.runtime.engine, this.options.colorGrading)
-    this.glare = new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
-    this.motionBlur = new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
-    this.depthOfField = new BabylonDepthOfField(scene, this.runtime.camera, this.runtime.engine, this.options.depthOfField)
+    this.glare = migrationProfile ? null : new BabylonGlare(scene, this.runtime.camera, this.runtime.engine, this.options.glare)
+    this.motionBlur = migrationProfile ? null : new BabylonMotionBlur(scene, this.runtime.camera, this.runtime.engine, this.options.motionBlur)
+    this.depthOfField = migrationProfile ? null : new BabylonDepthOfField(scene, this.runtime.camera, this.runtime.engine, this.options.depthOfField)
     return this
   }
 
