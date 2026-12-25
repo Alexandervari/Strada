@@ -114,9 +114,10 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
   const B = BABYLON
   const root = new B.TransformNode('strada-live-vehicle', scene)
   root.rotationQuaternion = B.Quaternion.Identity()
-  const materialCache = new WeakMap()
+  const materialCache = new Map()
   const parts = []
-  const nodes = []
+  const nodes = [{ source, node: root }]
+  copyLocalTransform(root, source, B)
 
   const buildNode = (sourceNode, parent) => {
     const node = new B.TransformNode('strada-vehicle-node-' + nodes.length, scene)
@@ -142,7 +143,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
   }
 
   for (const child of source.children || []) buildNode(child, root)
-  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [...new Set([...materialCache.values?.() || []])] }
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [...new Set(materialCache.values())] }
   syncVehicleMirror(root, source, B)
   return root
 }
