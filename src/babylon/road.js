@@ -37,6 +37,7 @@ export function createBabylonRoadChunk(scene, data, options = {}) {
   const materials = options.materials || createRoadMaterials(scene, {}, BABYLON)
 
   for (const item of data) {
+    if (item?.name === 'hill') continue
     const packet = item?.packet
     if (!packet?.position || !packet?.index) continue
 
