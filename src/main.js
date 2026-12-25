@@ -95,7 +95,15 @@ export class Strada {
       Object.assign(preview.style,{position:'fixed',right:'16px',bottom:'16px',width:'min(42vw,640px)',height:'auto',aspectRatio:'16 / 9',zIndex:'9999',border:'1px solid rgba(255,255,255,.35)',borderRadius:'8px',background:'#080d12',pointerEvents:'none'})
       document.body.append(preview)
       try{
-        const bridge=await game.enableBabylonBridge(preview)
+        const bridge=await game.enableBabylonBridge(preview,{
+          requireWebGPU:true,
+          profile:'migration',
+          onDeviceLost:event=>{
+            window.__stradaBabylonStatus='device-lost'
+            console.error('STRADA Babylon WebGPU device lost',event)
+          }
+        })
+        window.__stradaBabylonStatus='running-webgpu'
         window.__stradaBabylon={bridge,canvas:preview}
       }catch(error){
         preview.remove()
