@@ -223,6 +223,24 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
   }
 }
 
+function makeWaterMaterial(source, scene, state) {
+  const key = 'strada-native-lake-water'
+  let material = state.materials.get(key)
+  if (material) return material
+  material = new StandardMaterial(key, scene)
+  material.diffuseColor = new Color3(0.035, 0.19, 0.23)
+  material.emissiveColor = new Color3(0.002, 0.009, 0.012)
+  material.specularColor = new Color3(0.78, 0.86, 0.9)
+  material.specularPower = 112
+  material.backFaceCulling = false
+  material.disableDepthWrite = false
+  const waves = uniformTexture(source, ['onda'])
+  material.bumpTexture = makeTexture(waves, scene, state.textures)
+  if (material.bumpTexture) material.bumpTexture.level = 0.34
+  state.materials.set(key, material)
+  return material
+}
+
 function makeMeshMaterial(source, scene, state) {
   if (!Array.isArray(source)) return makeMaterial(source, scene, state.materials, state.textures)
   if (state.materials.has(source)) return state.materials.get(source)
@@ -309,7 +327,10 @@ function buildNode(source, scene, parent, state) {
   if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) {
     const hasRearMirror = materialHasRearView(source.material)
     if (copyGeometry(source, node, hasRearMirror)) {
-      node.material = makeMeshMaterial(source.material, scene, state)
+      const waterSurface = (source.name || '').startsWith('Lago /')
+      node.material = waterSurface
+        ? makeWaterMaterial(source.material, scene, state)
+        : makeMeshMaterial(source.material, scene, state)
       applyMaterialGroups(source, node)
       if (node.material && (source.instanceColor || source.geometry?.attributes?.color)) {
         for (const material of (node.material.subMaterials || [node.material])) {
@@ -318,7 +339,7 @@ function buildNode(source, scene, parent, state) {
       }
       node.isPickable = false
       node.receiveShadows = true
-      node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh', geometryVersions: captureGeometryVersions(source.geometry) }
+      node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh', waterSurface, geometryVersions: captureGeometryVersions(source.geometry) }
       if (hasRearMirror) createRearMirrorSurfaces(source, node, scene, state)
       if (source.isInstancedMesh) syncInstanceBuffers(source, node)
     }
