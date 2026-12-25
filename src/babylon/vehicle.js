@@ -74,59 +74,88 @@ function copyLocalTransform(target, source, B) {
 function makeGeometryMesh(scene, source, name, material, B) {
   const geometry = source.geometry
   const position = geometry?.attributes?.position
-  const index = geometry?.index
-  if (!position || !index) return null
+  if (!position) return null
 
   const mesh = new B.Mesh(name, scene)
   const data = new B.VertexData()
   data.positions = attributeValues(position, 3)
   if (geometry.attributes.normal) data.normals = attributeValues(geometry.attributes.normal, 3)
   if (geometry.attributes.uv) data.uvs = attributeValues(geometry.attributes.uv, 2)
-  data.indices = Array.from(index.array)
+  data.indices = geometry.index
+    ? Array.from(geometry.index.array)
+    : Array.from({ length: position.count }, (_, index) => index)
   data.applyToMesh(mesh, false)
   mesh.material = material
   mesh.isPickable = false
+  mesh.isVisible = source.visible !== false
   return mesh
 }
 
-// Mirrors the real STRADA Motor shell and wheel geometry into Babylon.
-// The original Three.js objects remain the owners of simulation and animation.
+function sourceMaterialToBabylon(sourceMaterial, scene, cache, B) {
+  if (!sourceMaterial || typeof sourceMaterial !== 'object') return null
+  if (cache.has(sourceMaterial)) return cache.get(sourceMaterial)
+  const material = new B.StandardMaterial('strada-vehicle-' + (sourceMaterial.name || 'part'), scene)
+  const color = sourceMaterial.color
+  if (color) material.diffuseColor.set(color.r ?? 0.7, color.g ?? 0.7, color.b ?? 0.7)
+  const emissive = sourceMaterial.emissive
+  if (emissive) material.emissiveColor.set(emissive.r ?? 0, emissive.g ?? 0, emissive.b ?? 0)
+  if (Number.isFinite(sourceMaterial.roughness)) material.specularPower = 128 * (1 - sourceMaterial.roughness) + 4
+  if (Number.isFinite(sourceMaterial.opacity)) material.alpha = sourceMaterial.opacity
+  material.backFaceCulling = sourceMaterial.side !== 2
+  material.wireframe = !!sourceMaterial.wireframe
+  cache.set(sourceMaterial, material)
+  return material
+}
+
+// Convert the complete visible Object3D hierarchy, not only the outer shell
+// and rims. Three.js remains the temporary source of geometry and transforms.
 export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore) {
-  if (!scene || !source?.shell || !source?.rims) throw new TypeError('A STRADA Motor instance is required')
+  if (!scene || !source?.traverse) throw new TypeError('A STRADA vehicle Object3D is required')
   const B = BABYLON
   const root = new B.TransformNode('strada-live-vehicle', scene)
   root.rotationQuaternion = B.Quaternion.Identity()
-
-  const paint = new B.StandardMaterial('strada-live-vehicle-paint', scene)
-  paint.diffuseColor = new B.Color3(0.39, 0.41, 0.45)
-  paint.specularColor = new B.Color3(0.42, 0.42, 0.42)
-  const rubber = new B.StandardMaterial('strada-live-vehicle-rubber', scene)
-  rubber.diffuseColor = new B.Color3(0.025, 0.027, 0.03)
-
+  const materialCache = new WeakMap()
   const parts = []
-  const shell = makeGeometryMesh(scene, source.shell, 'strada-live-vehicle-shell', paint, B)
-  if (shell) {
-    shell.parent = root
-    parts.push({ source: source.shell, mesh: shell })
-  }
-  source.rims.forEach((wheel, index) => {
-    const mesh = makeGeometryMesh(scene, wheel, 'strada-live-wheel-' + index, rubber, B)
-    if (!mesh) return
-    mesh.parent = root
-    parts.push({ source: wheel, mesh })
-  })
+  const nodes = []
 
-  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, materials: [paint, rubber] }
+  const buildNode = (sourceNode, parent) => {
+    const node = new B.TransformNode('strada-vehicle-node-' + nodes.length, scene)
+    node.parent = parent
+    copyLocalTransform(node, sourceNode, B)
+    node.setEnabled?.(sourceNode.visible !== false)
+    nodes.push({ source: sourceNode, node })
+
+    if (sourceNode.geometry?.attributes?.position) {
+      const sourceMaterials = Array.isArray(sourceNode.material)
+        ? sourceNode.material
+        : [sourceNode.material]
+      const sourceMaterial = sourceMaterials.find(Boolean)
+      const material = sourceMaterialToBabylon(sourceMaterial, scene, materialCache, B)
+      const mesh = makeGeometryMesh(scene, sourceNode, 'strada-vehicle-part-' + parts.length, material, B)
+      if (mesh) {
+        mesh.parent = node
+        parts.push({ source: sourceNode, mesh })
+      }
+    }
+    for (const child of sourceNode.children || []) buildNode(child, node)
+    return node
+  }
+
+  for (const child of source.children || []) buildNode(child, root)
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [...new Set([...materialCache.values?.() || []])] }
   syncVehicleMirror(root, source, B)
   return root
 }
 
 export function syncVehicleMirror(root, source = root?.metadata?.source, BABYLON = BabylonCore) {
   if (!root || !source) return
-  copyLocalTransform(root, source, BABYLON)
-  for (const part of root.metadata?.parts || []) copyLocalTransform(part.mesh, part.source, BABYLON)
-  const tint = source.params?.paintRGB?.value
-  if (tint) root.metadata.materials[0].diffuseColor.set(tint.r, tint.g, tint.b)
+  for (const item of root.metadata?.nodes || []) {
+    copyLocalTransform(item.node, item.source, BABYLON)
+    item.node.setEnabled?.(item.source.visible !== false)
+  }
+  for (const part of root.metadata?.parts || []) {
+    part.mesh.isVisible = part.source.visible !== false
+  }
 }
 
 export function syncVehicleProxy(proxy, source, BABYLON = BabylonCore) {
