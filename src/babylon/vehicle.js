@@ -272,3 +272,12 @@ export function updateFollowCamera(camera, vehicle, deltaSeconds, options = {}, 
   }
   camera.setTarget(target.add(forward.scale(lookAhead)))
 }
+
+
+export function disposeBabylonVehicleMirror(root) {
+  if (!root || root.isDisposed?.()) return
+  const metadata = root.metadata || {}
+  for (const material of metadata.materials || []) material.dispose?.(false, false)
+  for (const texture of metadata.textures || []) texture.dispose?.()
+  root.dispose(false, false)
+}
