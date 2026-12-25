@@ -678,6 +678,7 @@ export class Renderer {
       cameraFar:this.camera.far,
       crashFx:this.crashes,
       traffic:[...this.trafficPool.values()],
+      rearCamera:this.cockpit?.rearCamera,
       worldRoots:[
         this.villages?.root,this.bridges?.root,this.basin?.root,
         this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
