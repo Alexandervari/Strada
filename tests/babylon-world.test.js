@@ -55,7 +55,9 @@ test('converts a nested environment hierarchy and synchronizes transforms and vi
 
   const tree = mesh('new-tree', 7)
   source.children.push(tree)
-  syncBabylonWorldMirror(mirror, source)
+  let rebuilt = false
+  for (let i = 0; i < 30; i++) rebuilt = syncBabylonWorldMirror(mirror, source) || rebuilt
+  assert.equal(rebuilt, true)
   assert.equal(mirror.getChildMeshes().length, 3)
 
   disposeBabylonWorldMirror(mirror)
