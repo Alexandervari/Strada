@@ -360,7 +360,8 @@ export function createBabylonWorldMirror(scene, source, name = 'world') {
   const root = new TransformNode('strada-world-' + name, scene)
   const state = { nodes: new Map(), materials: new Map(), textures: new Map(), signature: '', frame: 0 }
   const signature = topology(source)
-  for (const child of source.children || []) buildNode(child, scene, root, state)
+  if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) buildNode(source, scene, root, state)
+  else for (const child of source.children || []) buildNode(child, scene, root, state)
   copyTransform(root, source)
   state.signature = signature
   root.metadata = { kind: 'strada-world-mirror', source, state }
@@ -377,7 +378,8 @@ export function syncBabylonWorldMirror(root, source) {
     const scene = root.getScene()
     for (const child of [...root.getChildren()]) child.dispose(false, false)
     state.nodes.clear()
-    for (const child of source.children || []) buildNode(child, scene, root, state)
+    if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) buildNode(source, scene, root, state)
+    else for (const child of source.children || []) buildNode(child, scene, root, state)
     state.signature = signature
   }
   copyTransform(root, source)
