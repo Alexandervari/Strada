@@ -90,14 +90,15 @@ export class Strada {
     await Promise.all([game.prepare(this.prefs.quality,()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.prefs.best,staging)])
     if(params.get('babylon')==='1'){
       const preview=document.createElement('canvas')
-      preview.width=640;preview.height=360
-      preview.setAttribute('aria-label','STRADA Babylon.js WebGPU road and vehicle preview')
-      Object.assign(preview.style,{position:'fixed',right:'16px',bottom:'16px',width:'min(42vw,640px)',height:'auto',aspectRatio:'16 / 9',zIndex:'9999',border:'1px solid rgba(255,255,255,.35)',borderRadius:'8px',background:'#080d12',pointerEvents:'none'})
+      preview.width=window.innerWidth;preview.height=window.innerHeight
+      preview.setAttribute('aria-label','STRADA Babylon.js WebGPU primary render')
+      Object.assign(preview.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'9999',border:'0',borderRadius:'0',background:'#080d12',pointerEvents:'none'})
       document.body.append(preview)
       try{
         const bridge=await game.enableBabylonBridge(preview,{
           requireWebGPU:true,
           profile:'migration',
+          primaryRenderer:true,
           onDeviceLost:event=>{
             window.__stradaBabylonStatus='device-lost'
             console.error('STRADA Babylon WebGPU device lost',event)
