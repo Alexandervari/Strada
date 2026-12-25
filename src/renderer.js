@@ -344,7 +344,7 @@ export class Renderer {
         this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
         this.cascade?.root,this.understory?.root,this.observatory?.root,
         this.timing?.root,this.crinale?.root,this.lampGlass?.root,
-        this.leaves?.mesh
+        this.leaves?.mesh,this.rival?.car
       ]
     })
   }
