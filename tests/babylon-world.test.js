@@ -177,6 +177,53 @@ test('synchronizes live world material colour, opacity and roughness', () => {
 
 
 
+test('preserves inactive vegetation instance capacity and synchronizes active counts', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const sourceMesh = mesh('instanced-forest')
+  const matrices = new Float32Array(4 * 16)
+  const instanceMatrix = { count: 4, version: 0, array: matrices }
+  const source = {
+    uuid: 'forest-root',
+    name: 'forest-root',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [{
+      ...sourceMesh,
+      isInstancedMesh: true,
+      count: 0,
+      instanceMatrix,
+      instanceColor: { array: new Float32Array([1, 0.8, 0.6, 0.7, 1, 0.5, 0.4, 0.6, 0.8, 0.5, 0.3, 0.4]), version: 0 },
+      getMatrixAt(index, target) {
+        target.elements = Array.from(matrices.slice(index * 16, index * 16 + 16))
+      }
+    }]
+  }
+  const mirror = createBabylonWorldMirror(scene, source, 'forest')
+  const converted = mirror.getChildMeshes()[0]
+  assert.equal(converted.thinInstanceCount, 0)
+  assert.equal(converted.metadata.instanceMatrices.length, 64)
+
+  matrices[0] = matrices[5] = matrices[10] = matrices[15] = 1
+  matrices[12] = 12
+  matrices[16] = matrices[21] = matrices[26] = matrices[31] = 1
+  matrices[28] = 24
+  source.children[0].count = 2
+  instanceMatrix.version++
+  source.children[0].instanceColor.version++
+  syncBabylonWorldMirror(mirror, source)
+
+  assert.equal(converted.thinInstanceCount, 2)
+  assert.equal(converted.metadata.instanceMatrices[12], 12)
+  assert.equal(converted.metadata.instanceMatrices[28], 24)
+  assert.equal(converted.metadata.instanceColors.length, 16)
+
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
+
 test('updates live environment vertex buffers when source geometry changes', () => {
   const engine = new NullEngine()
   const scene = new Scene(engine)
