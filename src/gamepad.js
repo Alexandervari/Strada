@@ -22,8 +22,20 @@ export const PLAYSTATION_USB_PAD={
   paddleUpButton:5
 }
 
-export function layoutForGamepad(pad){
+export function layoutForGamepad(pad,preference=0){
+  if(preference===1)return PLAYSTATION_USB_PAD
+  if(preference===2)return STANDARD_PAD
   return pad?.mapping==='standard'?STANDARD_PAD:PLAYSTATION_USB_PAD
+}
+
+export const DEADZONE_LEVELS=[.04,.06,.08,.10,.12,.16,.20]
+export const SENSITIVITY_LEVELS=[.75,.9,1,1.1,1.25]
+
+export function applyDeadzone(value,deadzone=.08,sensitivity=1){
+  if(!Number.isFinite(value))return 0
+  const magnitude=Math.max(0,Math.min(1,(Math.abs(value)-deadzone)/(1-deadzone)))
+  if(!magnitude)return 0
+  return Math.sign(value)*Math.pow(magnitude,1/sensitivity)
 }
 
 export function buttonValue(pad,index){
