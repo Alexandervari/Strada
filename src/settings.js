@@ -22,10 +22,7 @@ export const groups=[
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],
     ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
-    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.'],
-    ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
-    ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
-    ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.']
+    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
   ]],
   ['View',[
     ['camera','Camera','Choose where to sit. Cycle cameras while driving with C.'],
@@ -34,6 +31,12 @@ export const groups=[
     ['weather','Weather','Rain changes visibility, track temperature and tyre grip.'],
     ['layout','Instruments','Minimal removes the route map and tachometer.'],
     ['imperial','Speed & distance','Use miles and mph or kilometres and km/h.']
+  ]],
+  ['Controller',[
+    ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
+    ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
+    ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.'],
+    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
   ]],
   ['Audio',[
     ['muted','Sound','Mute or restore the entire mix.'],
@@ -59,10 +62,10 @@ export function lockReason(app,key){
   if(key==='fullscreen'&&document.fullscreenEnabled===false)return 'Unavailable'
   return ''
 }
-export function preferenceRows(app,labels,group){
+export function preferenceRows(app,labels,group,showTabs=true){
   const p=app.prefs
-  const tabs='<div class="settingTabs" role="group" aria-label="Settings categories">'+
-    groups.map(([title],i)=>'<button data-action="tab-'+i+'" aria-pressed="'+(i===group)+'">'+title+'</button>').join('')+'</div>'
+  const tabs=showTabs?'<div class="settingTabs" role="group" aria-label="Settings categories">'+
+    groups.map(([title],i)=>'<button data-action="tab-'+i+'" aria-pressed="'+(i===group)+'">'+title+'</button>').join('')+'</div>':''
   const items=groups[group][1].map(([key,title,help])=>{
     const action='set-'+key
     const blocked=lockReason(app,key)
