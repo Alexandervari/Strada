@@ -147,7 +147,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
 
   const roots = source.children?.length ? source.children : [source.shell, ...(source.rims || [])].filter(Boolean)
   for (const child of roots) buildNode(child, root)
-  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [fallbackPaint, ...new Set(materialCache.values())] }
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [fallbackPaint, ...new Set(materialCache.values())], paintMaterial: parts.find(part => part.source === source.shell)?.mesh.material || fallbackPaint }
   syncVehicleMirror(root, source, B)
   return root
 }
@@ -162,7 +162,7 @@ export function syncVehicleMirror(root, source = root?.metadata?.source, BABYLON
     part.mesh.isVisible = part.source.visible !== false
   }
   const tint = source.params?.paintRGB?.value
-  const paint = root.metadata?.materials?.[0]
+  const paint = root.metadata?.paintMaterial || root.metadata?.materials?.[0]
   if (tint && paint?.diffuseColor) paint.diffuseColor.set(tint.r, tint.g, tint.b)
 }
 
