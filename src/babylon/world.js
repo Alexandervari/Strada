@@ -190,7 +190,7 @@ function buildNode(source, scene, parent, state) {
     if (copyGeometry(source, node, hasRearMirror)) {
       const material = Array.isArray(source.material) ? source.material[0] : source.material
       node.material = makeMaterial(material, scene, state.materials, state.textures)
-      if (node.material && source.instanceColor) node.material.useVertexColors = true
+      if (node.material && (source.instanceColor || source.geometry?.attributes?.color)) node.material.useVertexColors = true
       node.isPickable = false
       node.receiveShadows = true
       node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
