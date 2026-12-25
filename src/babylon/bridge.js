@@ -3,6 +3,7 @@ import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { createRoadMaterials, createBabylonRoadChunk, disposeBabylonRoadChunk } from './road.js'
+import { createBabylonTerrainMaterial, createBabylonTerrainChunk, disposeBabylonTerrainChunk } from './terrain.js'
 import { createBabylonWorldMirror, syncBabylonWorldMirror, disposeBabylonWorldMirror } from './world.js'
 import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera, disposeBabylonVehicleMirror } from './vehicle.js'
 import {
@@ -49,6 +50,9 @@ export class BabylonSceneBridge {
     this.runtime = null
     this.materials = null
     this.chunks = new Map()
+    this.terrainChunks = new Map()
+    this.terrainMaterial = null
+    this.terrainCenterIndex = null
     this.vehicle = null
     this.sourceVehicle = null
     this.trafficMirrors = new Map()
@@ -82,6 +86,7 @@ export class BabylonSceneBridge {
     const migrationProfile = this.options.profile === 'migration'
     this.temporalAA = migrationProfile ? null : new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
     this.materials = createRoadMaterials(scene)
+    this.terrainMaterial = createBabylonTerrainMaterial(scene)
     this.lighting = createBabylonLighting(scene, {
       shadowMapSize: migrationProfile ? 1024 : undefined,
       blurKernel: migrationProfile ? 4 : undefined,
@@ -117,12 +122,19 @@ export class BabylonSceneBridge {
       unregisterBabylonShadowCasters(this.lighting, previous)
       disposeBabylonRoadChunk(previous)
     }
+    const previousTerrain = this.terrainChunks.get(index)
+    if (previousTerrain) {
+      disposeBabylonTerrainChunk(previousTerrain)
+      this.terrainChunks.delete(index)
+    }
     const chunk = createBabylonRoadChunk(this.runtime.scene, packets, {
       start: index,
       materials: this.materials
     })
     this.chunks.set(index, chunk)
     registerBabylonShadowCasters(this.lighting, chunk, true)
+    const terrain = createBabylonTerrainChunk(this.runtime.scene, index, { quality: 'low', material: this.terrainMaterial })
+    this.terrainChunks.set(index, terrain)
   }
 
   removeRoadChunk(index) {
@@ -131,6 +143,25 @@ export class BabylonSceneBridge {
     unregisterBabylonShadowCasters(this.lighting, chunk)
     disposeBabylonRoadChunk(chunk)
     this.chunks.delete(index)
+    const terrain = this.terrainChunks.get(index)
+    if (terrain) {
+      disposeBabylonTerrainChunk(terrain)
+      this.terrainChunks.delete(index)
+    }
+  }
+
+  syncTerrainLod(distance) {
+    if (!Number.isFinite(distance) || !this.terrainChunks.size) return
+    const center = Math.floor(distance / 80)
+    if (center === this.terrainCenterIndex) return
+    this.terrainCenterIndex = center
+    for (const [index, previous] of this.terrainChunks) {
+      const quality = Math.abs(index - center) <= 2 ? 'high' : 'low'
+      if (previous.metadata?.quality === quality) continue
+      const next = createBabylonTerrainChunk(this.runtime.scene, index, { quality, material: this.terrainMaterial })
+      disposeBabylonTerrainChunk(previous)
+      this.terrainChunks.set(index, next)
+    }
   }
 
   setVehicle(source) {
@@ -208,9 +239,10 @@ export class BabylonSceneBridge {
     this.syncWorld(environment.worldRoots)
     this.syncTraffic(environment.traffic)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
+    this.syncTerrainLod(environment.distance)
     this.syncRearView(environment.rearCamera)
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
-    syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle, this.worldMirrors)
+    syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle, this.worldMirrors, this.terrainChunks)
     const dusk = environment.uniforms?.dusk?.value ?? environment.uniforms?.dusk ?? 0
     const projectedSun = projectSunToScreen(sourceCamera, environment.uniforms?.sun?.value)
     this.bloom?.update({ dusk, rain: environment.rain })
@@ -256,6 +288,7 @@ export class BabylonSceneBridge {
       }
     }
     for (const root of this.chunks.values()) append(root)
+    for (const root of this.terrainChunks.values()) append(root)
     for (const root of this.worldMirrors.values()) {
       if (root.metadata?.source?.name === 'Verona | driver compartment') continue
       append(root)
@@ -277,6 +310,10 @@ export class BabylonSceneBridge {
       disposeBabylonRoadChunk(chunk)
       this.chunks.delete(index)
     }
+    for (const terrain of this.terrainChunks.values()) disposeBabylonTerrainChunk(terrain)
+    this.terrainChunks.clear()
+    this.terrainMaterial?.dispose?.()
+    this.terrainMaterial = null
     if (this.vehicle) {
       unregisterBabylonShadowCasters(this.lighting, this.vehicle)
       disposeBabylonVehicleMirror(this.vehicle)
