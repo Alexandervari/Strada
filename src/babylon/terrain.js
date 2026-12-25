@@ -61,7 +61,8 @@ function buildTerrainData(index, quality) {
         const b = a + 1
         const c = a + columns
         const d = c + 1
-        indices.push(a, c, b, b, c, d)
+        if (sign > 0) indices.push(a, b, c, b, d, c)
+        else indices.push(a, c, b, b, c, d)
       }
     }
   }
