@@ -110,11 +110,14 @@ function sourceMaterialToBabylon(sourceMaterial, scene, cache, B) {
 // Convert the complete visible Object3D hierarchy, not only the outer shell
 // and rims. Three.js remains the temporary source of geometry and transforms.
 export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore) {
-  if (!scene || !source?.traverse) throw new TypeError('A STRADA vehicle Object3D is required')
+  if (!scene || !source) throw new TypeError('A STRADA vehicle Object3D is required')
   const B = BABYLON
   const root = new B.TransformNode('strada-live-vehicle', scene)
   root.rotationQuaternion = B.Quaternion.Identity()
   const materialCache = new Map()
+  const fallbackPaint = new B.StandardMaterial('strada-live-vehicle-default-paint', scene)
+  fallbackPaint.diffuseColor = new B.Color3(0.39, 0.41, 0.45)
+  fallbackPaint.specularColor = new B.Color3(0.42, 0.42, 0.42)
   const parts = []
   const nodes = [{ source, node: root }]
   copyLocalTransform(root, source, B)
@@ -131,7 +134,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
         ? sourceNode.material
         : [sourceNode.material]
       const sourceMaterial = sourceMaterials.find(Boolean)
-      const material = sourceMaterialToBabylon(sourceMaterial, scene, materialCache, B)
+      const material = sourceMaterialToBabylon(sourceMaterial, scene, materialCache, B) || fallbackPaint
       const mesh = makeGeometryMesh(scene, sourceNode, 'strada-vehicle-part-' + parts.length, material, B)
       if (mesh) {
         mesh.parent = node
@@ -142,8 +145,9 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
     return node
   }
 
-  for (const child of source.children || []) buildNode(child, root)
-  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [...new Set(materialCache.values())] }
+  const roots = source.children?.length ? source.children : [source.shell, ...(source.rims || [])].filter(Boolean)
+  for (const child of roots) buildNode(child, root)
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [fallbackPaint, ...new Set(materialCache.values())] }
   syncVehicleMirror(root, source, B)
   return root
 }
@@ -157,6 +161,9 @@ export function syncVehicleMirror(root, source = root?.metadata?.source, BABYLON
   for (const part of root.metadata?.parts || []) {
     part.mesh.isVisible = part.source.visible !== false
   }
+  const tint = source.params?.paintRGB?.value
+  const paint = root.metadata?.materials?.[0]
+  if (tint && paint?.diffuseColor) paint.diffuseColor.set(tint.r, tint.g, tint.b)
 }
 
 export function syncVehicleProxy(proxy, source, BABYLON = BabylonCore) {
