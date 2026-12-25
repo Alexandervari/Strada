@@ -23,6 +23,9 @@ const labels={
   quality:qualityNames,frameLimit:['60 FPS','30 FPS','Display'],
   sky:['Journey','Afternoon','Sunset'],weather:weatherNames,
   camera:['Chase','Wide','Hood','Bumper','Cockpit'],
+  padLayout:['Auto','PlayStation USB','Standard'],
+  padDeadzone:['4%','6%','8%','10%','12%','16%','20%'],
+  padSensitivity:['Very soft','Soft','Normal','Responsive','Very responsive'],
   track:tracks,assist:['Tour','Sport'],gearbox:['Automatic','Paddles'],rival:['Auto','Pace car','Off']
 }
 function drawRoute(s,imperial,bookmark){
