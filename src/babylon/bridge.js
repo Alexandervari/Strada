@@ -18,6 +18,17 @@ import { BabylonMotionBlur } from './motion-blur.js'
 import { BabylonDepthOfField } from './depth-of-field.js'
 import { BabylonTemporalAA } from './temporal-aa.js'
 
+function applyWorldReflection(root, texture) {
+  if (!root || !texture) return
+  for (const mesh of root.getChildMeshes?.(false) || []) {
+    if (mesh.metadata?.kind === 'strada-cockpit-mirror-surface') continue
+    const materials = mesh.material?.subMaterials || [mesh.material]
+    for (const material of materials) {
+      if (material) material.reflectionTexture = texture
+    }
+  }
+}
+
 function projectSunToScreen(sourceCamera, sourceSun) {
   if (!sourceCamera?.matrixWorldInverse || !sourceCamera?.projectionMatrix || !sourceSun?.clone) {
     return null
@@ -147,12 +158,13 @@ export class BabylonSceneBridge {
         mirror = createBabylonWorldMirror(this.runtime.scene, source, source.name || 'environment')
         this.worldMirrors.set(source, mirror)
         registerBabylonShadowCasters(this.lighting, mirror, true)
-        for (const mesh of mirror.getChildMeshes?.(false) || []) {
-          if (mesh.material && this.reflections?.probe?.cubeTexture) mesh.material.reflectionTexture = this.reflections.probe.cubeTexture
-        }
+        applyWorldReflection(mirror, this.reflections?.probe?.cubeTexture)
       }
       const topologyChanged = syncBabylonWorldMirror(mirror, source)
-      if (topologyChanged) registerBabylonShadowCasters(this.lighting, mirror, true)
+      if (topologyChanged) {
+        registerBabylonShadowCasters(this.lighting, mirror, true)
+        applyWorldReflection(mirror, this.reflections?.probe?.cubeTexture)
+      }
     }
     for (const [source, mirror] of this.worldMirrors) {
       if (active.has(source)) continue
