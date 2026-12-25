@@ -110,3 +110,35 @@ test('separates cockpit rear-view polygons from the converted cabin mesh', () =>
   scene.dispose()
   engine.dispose()
 })
+
+
+test('preserves material groups for buildings and other multi-material world meshes', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const sourceMesh = mesh('station-building')
+  sourceMesh.geometry.groups = [
+    { start: 0, count: 3, materialIndex: 0 },
+    { start: 0, count: 3, materialIndex: 1 }
+  ]
+  sourceMesh.material = [
+    { name: 'stone', color: { r: 0.4, g: 0.4, b: 0.4 }, roughness: 0.9 },
+    { name: 'glass', color: { r: 0.2, g: 0.3, b: 0.4 }, opacity: 0.55, roughness: 0.2 }
+  ]
+  const source = {
+    uuid: 'station-root',
+    name: 'station',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [sourceMesh]
+  }
+  const mirror = createBabylonWorldMirror(scene, source, 'station')
+  const converted = mirror.getChildMeshes()[0]
+  assert.equal(converted.material.subMaterials.length, 2)
+  assert.equal(converted.subMeshes.length, 2)
+  assert.equal(converted.subMeshes[0].materialIndex, 0)
+  assert.equal(converted.subMeshes[1].materialIndex, 1)
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
