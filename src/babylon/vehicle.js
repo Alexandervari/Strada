@@ -94,6 +94,35 @@ function makeGeometryMesh(scene, source, name, material, B) {
   return mesh
 }
 
+function captureGeometryVersions(geometry) {
+  const versions = {}
+  for (const name of ['position', 'normal', 'uv']) {
+    const attribute = geometry?.attributes?.[name]
+    if (attribute) versions[name] = attribute.version
+  }
+  return versions
+}
+
+function syncDynamicGeometry(part) {
+  const geometry = part.source.geometry
+  const previous = part.geometryVersions || {}
+  let changed = false
+  for (const [name, kind] of [['position', 'position'], ['normal', 'normal'], ['uv', 'uv']]) {
+    const attribute = geometry?.attributes?.[name]
+    if (!attribute || attribute.version === undefined || attribute.version === previous[name]) continue
+    const values = attributeValues(attribute, name === 'uv' ? 2 : 3)
+    if (kind === 'position' && !part.mesh.getVerticesData('position')) continue
+    part.mesh.updateVerticesData(kind, values, false, false)
+    previous[name] = attribute.version
+    changed = true
+  }
+  part.geometryVersions = previous
+  if (changed) {
+    part.mesh.refreshBoundingInfo(true)
+    part.mesh.computeWorldMatrix(true)
+  }
+}
+
 function sourceTextureToBabylon(source, scene, cache, B) {
   if (!source) return null
   if (cache.has(source)) return cache.get(source)
@@ -182,7 +211,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
       if (mesh) {
         mesh.parent = node
         applyVehicleMaterialGroups(sourceNode, mesh, B)
-        parts.push({ source: sourceNode, mesh })
+        parts.push({ source: sourceNode, mesh, geometryVersions: captureGeometryVersions(sourceNode.geometry) })
       }
     }
     for (const child of sourceNode.children || []) buildNode(child, node)
@@ -204,6 +233,7 @@ export function syncVehicleMirror(root, source = root?.metadata?.source, BABYLON
   }
   for (const part of root.metadata?.parts || []) {
     part.mesh.isVisible = part.source.visible !== false
+    syncDynamicGeometry(part)
   }
   const tint = source.params?.paintRGB?.value
   const paint = root.metadata?.paintMaterial || root.metadata?.materials?.[0]
