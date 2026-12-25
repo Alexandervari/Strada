@@ -107,13 +107,16 @@ export function createBabylonReflections(scene, materials = {}, options = {}, BA
   return { probe, materials, disposed: false }
 }
 
-export function syncBabylonReflections(reflections, camera, chunks, vehicle, worldMirrors) {
+export function syncBabylonReflections(reflections, camera, chunks, vehicle, worldMirrors, terrainChunks) {
   if (!reflections || reflections.disposed) return
   const list = reflections.probe.renderList || (reflections.probe.renderList = [])
   list.length = 0
   // The original environment probe follows the vehicle, not the chase
   // camera. This keeps nearby road and landscape reflections spatially stable.
   for (const root of chunks?.values?.() || []) {
+    for (const mesh of root.getChildMeshes?.(false) || []) list.push(mesh)
+  }
+  for (const root of terrainChunks?.values?.() || []) {
     for (const mesh of root.getChildMeshes?.(false) || []) list.push(mesh)
   }
   for (const root of worldMirrors?.values?.() || []) {
