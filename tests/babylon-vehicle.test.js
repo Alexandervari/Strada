@@ -4,7 +4,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js'
 import { Scene } from '@babylonjs/core/scene.js'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js'
-import { createVehicleProxy, syncVehicleProxy, updateFollowCamera, createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera } from '../src/babylon/vehicle.js'
+import { createVehicleProxy, syncVehicleProxy, updateFollowCamera, createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera, disposeBabylonVehicleMirror } from '../src/babylon/vehicle.js'
 
 test('creates a Babylon vehicle proxy without touching the source simulation', () => {
   const engine = new NullEngine()
@@ -157,6 +157,52 @@ test('mirrors nested body, glass, lamp and trim meshes from the full vehicle hie
   syncVehicleMirror(mirror, source)
   assert.equal(mirror.metadata.parts[2].mesh.isVisible, false)
   assert.equal(mirror.metadata.parts[3].mesh.parent.position.x, 0.8)
+  scene.dispose()
+  engine.dispose()
+})
+
+
+test('preserves grouped body and glass materials in the Babylon vehicle mirror', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const attribute = values => ({
+    count: values.length / 3,
+    getX(i) { return values[i * 3] },
+    getY(i) { return values[i * 3 + 1] },
+    getZ(i) { return values[i * 3 + 2] }
+  })
+  const part = {
+    name: 'body-with-glass',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    geometry: {
+      attributes: { position: attribute([0, 0, 0, 1, 0, 0, 0, 1, 0]) },
+      index: { array: new Uint16Array([0, 1, 2]) },
+      groups: [
+        { start: 0, count: 3, materialIndex: 0 },
+        { start: 0, count: 3, materialIndex: 1 }
+      ]
+    },
+    material: [
+      { name: 'paint', color: { r: 0.5, g: 0.1, b: 0.08 }, roughness: 0.45 },
+      { name: 'glass', color: { r: 0.1, g: 0.2, b: 0.25 }, opacity: 0.6, roughness: 0.15 }
+    ],
+    children: []
+  }
+  const source = {
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [part]
+  }
+  const mirror = createBabylonVehicleMirror(scene, source)
+  const converted = mirror.metadata.parts[0].mesh
+  assert.equal(converted.material.subMaterials.length, 2)
+  assert.equal(converted.subMeshes.length, 2)
+  assert.equal(converted.subMeshes[1].materialIndex, 1)
+  disposeBabylonVehicleMirror(mirror)
+  assert.equal(mirror.isDisposed(), true)
   scene.dispose()
   engine.dispose()
 })
