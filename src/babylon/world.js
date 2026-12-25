@@ -86,27 +86,33 @@ function copyTransform(target, source) {
   target.isVisible = source.visible !== false
 }
 
+function readAttribute(attribute, size) {
+  if (!attribute) return null
+  const values = new Float32Array(attribute.count * size)
+  for (let i = 0; i < attribute.count; i++) {
+    for (let c = 0; c < size; c++) {
+      const getter = c === 0 ? attribute.getX : c === 1 ? attribute.getY : c === 2 ? attribute.getZ : attribute.getW
+      values[i * size + c] = getter ? getter.call(attribute, i) : 0
+    }
+  }
+  return values
+}
+
+function materialHasRearView(material) {
+  const materials = Array.isArray(material) ? material : [material]
+  return materials.some(item => !!item?.uniforms?.rearView)
+}
+
 function copyGeometry(source, target, excludeRearMirrors = false) {
   const geometry = source.geometry
   const position = geometry?.attributes?.position
   if (!position) return false
-  const read = (attribute, size) => {
-    if (!attribute) return null
-    const values = new Float32Array(attribute.count * size)
-    for (let i = 0; i < attribute.count; i++) {
-      for (let c = 0; c < size; c++) {
-        const getter = c === 0 ? attribute.getX : c === 1 ? attribute.getY : c === 2 ? attribute.getZ : attribute.getW
-        values[i * size + c] = getter ? getter.call(attribute, i) : 0
-      }
-    }
-    return values
-  }
   const data = new VertexData()
-  data.positions = read(position, 3)
-  data.normals = read(geometry.attributes.normal, 3)
-  data.uvs = read(geometry.attributes.uv, 2)
-  data.uvs2 = read(geometry.attributes.uv2, 2)
-  data.colors = read(geometry.attributes.color, 3)
+  data.positions = readAttribute(position, 3)
+  data.normals = readAttribute(geometry.attributes.normal, 3)
+  data.uvs = readAttribute(geometry.attributes.uv, 2)
+  data.uvs2 = readAttribute(geometry.attributes.uv2, 2)
+  data.colors = readAttribute(geometry.attributes.color, 3)
   const index = geometry.index?.array
   const indices = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i)
   const finish = geometry.attributes.finish
@@ -128,7 +134,7 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
   const finish = geometry?.attributes?.finish
   const index = geometry?.index?.array
   const position = geometry?.attributes?.position
-  if (!finish || !index || !position || !source.material?.uniforms?.rearView) return
+  if (!finish || !index || !position || !materialHasRearView(source.material)) return
   const normals = geometry.attributes.normal
   const uv = geometry.attributes.uv
   for (const surface of [24, 25]) {
@@ -140,11 +146,11 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
     if (!indices.length) continue
     const mirror = new Mesh('strada-cockpit-rear-mirror-' + surface, scene)
     const data = new VertexData()
-    data.positions = read(position, 3)
-    data.normals = read(normals, 3)
-    data.uvs = read(uv, 2)
+    data.positions = readAttribute(position, 3)
+    data.normals = readAttribute(normals, 3)
+    data.uvs = readAttribute(uv, 2)
     if (data.uvs && position) {
-      const local = read(position, 3)
+      const local = readAttribute(position, 3)
       for (let i = 0; i < position.count; i++) {
         const pX = data.uvs[i * 2] - 0.5
         const pY = data.uvs[i * 2 + 1] - 0.5
@@ -186,7 +192,7 @@ function buildNode(source, scene, parent, state) {
   node.parent = parent
   copyTransform(node, source)
   if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) {
-    const hasRearMirror = !!source.material?.uniforms?.rearView
+    const hasRearMirror = materialHasRearView(source.material)
     if (copyGeometry(source, node, hasRearMirror)) {
       const material = Array.isArray(source.material) ? source.material[0] : source.material
       node.material = makeMaterial(material, scene, state.materials, state.textures)
