@@ -4,7 +4,7 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { createRoadMaterials, createBabylonRoadChunk, disposeBabylonRoadChunk } from './road.js'
 import { createBabylonWorldMirror, syncBabylonWorldMirror, disposeBabylonWorldMirror } from './world.js'
-import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera } from './vehicle.js'
+import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera, disposeBabylonVehicleMirror } from './vehicle.js'
 import {
   createBabylonLighting, syncBabylonLighting, registerBabylonShadowCasters,
   unregisterBabylonShadowCasters, createBabylonReflections, syncBabylonReflections,
@@ -127,7 +127,7 @@ export class BabylonSceneBridge {
     if (this.sourceVehicle === source && this.vehicle) return
     if (this.vehicle) {
       unregisterBabylonShadowCasters(this.lighting, this.vehicle)
-      this.vehicle.dispose(false, false)
+      disposeBabylonVehicleMirror(this.vehicle)
     }
     this.sourceVehicle = source
     this.vehicle = createBabylonVehicleMirror(this.runtime.scene, source)
@@ -183,7 +183,7 @@ export class BabylonSceneBridge {
     for (const [source, mirror] of this.trafficMirrors) {
       if (active.has(source)) continue
       unregisterBabylonShadowCasters(this.lighting, mirror)
-      mirror.dispose(false, false)
+      disposeBabylonVehicleMirror(mirror)
       this.trafficMirrors.delete(source)
     }
   }
@@ -266,7 +266,7 @@ export class BabylonSceneBridge {
     }
     if (this.vehicle) {
       unregisterBabylonShadowCasters(this.lighting, this.vehicle)
-      this.vehicle.dispose(false, false)
+      disposeBabylonVehicleMirror(this.vehicle)
     }
     for (const mirror of this.trafficMirrors.values()) {
       unregisterBabylonShadowCasters(this.lighting, mirror)
