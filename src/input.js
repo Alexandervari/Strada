@@ -1,6 +1,7 @@
 import {clamp} from './route.js'
 import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
+import {layoutForGamepad,buttonValue,axisValue} from './gamepad.js'
 
 const commands={
   Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
@@ -12,7 +13,6 @@ const directions={
   KeyQ:'lookLeft',KeyE:'lookRight',KeyB:'back'
 }
 const menuKeys=new Set(['KeyG','Enter','Equal','Minus','NumpadAdd','NumpadSubtract'])
-const padButtons=['Space','Escape','KeyR','KeyC',null,null,null,null,'KeyP','Escape','KeyV',null,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
 const deadZone=x=>Math.sign(x)*clamp((Math.abs(x)-.098)/.902,0,1)
 export class Input {
   constructor(app){
@@ -73,37 +73,37 @@ export class Input {
       else if(type==='lookRight')v.look++
       else if(type)v[type]=1
     }
-    let pad
-    // A denied Gamepad API in an embedded browser must not block keys.
-    if(this.readPads)try{pad=navigator.getGamepads?.()}catch{this.readPads=false}
+    let pads
+    if(this.readPads)try{pads=navigator.getGamepads?.()}catch{this.readPads=false}
     this.pad=null
-    if(pad)for(const p of pad)if(p&&p.connected&&p.mapping==='standard'){
-      this.pad=p
-      const val=i=>p.buttons[i]?.value||0
-      for(let i=0;i<padButtons.length;i++){
-        const active=val(i)>.52
+    if(pads)for(const pad of pads)if(pad?.connected){
+      const layout=layoutForGamepad(pad)
+      this.pad=pad
+      for(let i=0;i<layout.buttons.length;i++){
+        const active=buttonValue(pad,i)>.52
         if(active&&!this.pressed[i]){
           this.controller=true
-          const code=app.menu.page==='settings'&&i===4?'KeyQ':
-            app.menu.page==='settings'&&i===5?'KeyE':
-            app.menu.page==='photo'&&i===4?'KeyF':
-            app.menu.page==='photo'&&i===5?'KeyG':
-            app.prefs.gearbox&&!app.menu.page&&i===4?'KeyZ':
-            app.prefs.gearbox&&!app.menu.page&&i===5?'KeyX':padButtons[i]
+          const code=app.menu.page==='settings'&&i===layout.paddleDownButton?'KeyQ':
+            app.menu.page==='settings'&&i===layout.paddleUpButton?'KeyE':
+            app.menu.page==='photo'&&i===layout.paddleDownButton?'KeyF':
+            app.menu.page==='photo'&&i===layout.paddleUpButton?'KeyG':
+            app.prefs.gearbox&&!app.menu.page&&i===layout.paddleDownButton?'KeyZ':
+            app.prefs.gearbox&&!app.menu.page&&i===layout.paddleUpButton?'KeyX':layout.buttons[i]
           if(!app.audio.ac)app.audio.start()
           if(code){
             if(app.menu.page)app.menu.key(code)
-            else if(commands[code]&&i!==1)app.action(commands[code])
+            else if(commands[code])app.action(commands[code])
           }
         }
         this.pressed[i]=active
       }
       if(!app.menu.page){
-        v.turn=deadZone(p.axes[0]||0)
-        v.brake=deadZone(val(6));v.throttle=deadZone(val(7))
-        v.hand=val(0)
-        v.look=deadZone(p.axes[2]||0)
-        v.back=(!app.prefs.gearbox&&val(5)>.49)||(p.axes[3]||0)>.69?1:0
+        v.turn=deadZone(axisValue(pad,layout.steeringAxis))
+        v.brake=deadZone(buttonValue(pad,layout.brakeButton))
+        v.throttle=deadZone(buttonValue(pad,layout.throttleButton))
+        v.hand=buttonValue(pad,layout.handbrakeButton)
+        v.look=deadZone(axisValue(pad,layout.lookAxis))
+        v.back=(!app.prefs.gearbox&&buttonValue(pad,5)>.49)||axisValue(pad,layout.backAxis)>.69?1:0
         if(v.throttle||v.brake||v.hand||v.look||v.back||Math.abs(v.turn)>.12)this.controller=true
         if((v.throttle||v.brake)&&!app.audio.ac)app.audio.start()
       }
