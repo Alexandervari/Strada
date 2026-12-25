@@ -95,7 +95,7 @@ test('mirrors the real STRADA shell and four wheel geometries into Babylon', () 
   source.rims[0].position.y = 0.7
   syncVehicleMirror(mirror, source)
   assert.equal(mirror.position.x, 20)
-  assert.equal(mirror.metadata.parts[1].mesh.position.y, 0.7)
+  assert.equal(mirror.metadata.parts[1].mesh.parent.position.y, 0.7)
   assert.equal(mirror.metadata.materials[0].diffuseColor.g, 0.3)
 
   const camera = new FreeCamera('source-camera-test', new Vector3(0, 0, 0), scene)
@@ -109,6 +109,54 @@ test('mirrors the real STRADA shell and four wheel geometries into Babylon', () 
   assert.ok(Math.abs(camera.fov - Math.PI / 3) < 1e-6)
   assert.equal(camera.minZ, 0.2)
   assert.equal(camera.maxZ, 500)
+  scene.dispose()
+  engine.dispose()
+})
+
+
+test('mirrors nested body, glass, lamp and trim meshes from the full vehicle hierarchy', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const attribute = values => ({
+    count: values.length / 3,
+    getX(i) { return values[i * 3] },
+    getY(i) { return values[i * 3 + 1] },
+    getZ(i) { return values[i * 3 + 2] }
+  })
+  const makeMesh = (name, x) => ({
+    name,
+    visible: true,
+    position: { x, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    geometry: {
+      attributes: { position: attribute([0, 0, 0, 1, 0, 0, 0, 1, 0]) },
+      index: { array: new Uint16Array([0, 1, 2]) }
+    },
+    material: { name, color: { r: 0.4, g: 0.5, b: 0.6 }, roughness: 0.5 },
+    children: []
+  })
+  const source = {
+    position: { x: 5, y: 0, z: 9 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [
+      { ...makeMesh('body', 0), children: [
+        makeMesh('glass', 0.2),
+        makeMesh('headlamp', -0.3),
+        makeMesh('trim', 0.4)
+      ] }
+    ]
+  }
+  const mirror = createBabylonVehicleMirror(scene, source)
+  assert.equal(mirror.metadata.parts.length, 4)
+  assert.equal(mirror.getChildMeshes().length, 4)
+  assert.equal(mirror.metadata.nodes.length, 5)
+  source.children[0].children[1].visible = false
+  source.children[0].children[2].position.x = 0.8
+  syncVehicleMirror(mirror, source)
+  assert.equal(mirror.metadata.parts[2].mesh.isVisible, false)
+  assert.equal(mirror.metadata.parts[3].mesh.parent.position.x, 0.8)
   scene.dispose()
   engine.dispose()
 })
