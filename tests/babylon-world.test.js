@@ -27,6 +27,23 @@ function mesh(name, x = 0) {
   }
 }
 
+
+test('mirrors a standalone dynamic mesh supplied as a world root', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const source = mesh('standalone-foliage', 3)
+  const mirror = createBabylonWorldMirror(scene, source, 'foliage')
+  assert.equal(mirror.getChildMeshes().length, 1)
+  const converted = mirror.getChildMeshes()[0]
+  assert.equal(converted.position.x, 3)
+  source.position.x = 9
+  syncBabylonWorldMirror(mirror, source)
+  assert.equal(converted.position.x, 9)
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
+
 test('converts a nested environment hierarchy and synchronizes transforms and visibility', () => {
   const engine = new NullEngine()
   const scene = new Scene(engine)
