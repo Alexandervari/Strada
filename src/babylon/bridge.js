@@ -134,6 +134,9 @@ export class BabylonSceneBridge {
         mirror = createBabylonWorldMirror(this.runtime.scene, source, source.name || 'environment')
         this.worldMirrors.set(source, mirror)
         registerBabylonShadowCasters(this.lighting, mirror, true)
+        for (const mesh of mirror.getChildMeshes?.(false) || []) {
+          if (mesh.material && this.reflections?.probe?.cubeTexture) mesh.material.reflectionTexture = this.reflections.probe.cubeTexture
+        }
       }
       syncBabylonWorldMirror(mirror, source)
     }
