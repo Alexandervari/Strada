@@ -120,7 +120,7 @@ export function syncBabylonReflections(reflections, camera, chunks, vehicle, wor
     for (const mesh of root.getChildMeshes?.(false) || []) {
       // The lake is a reflective receiver, not a probe caster. Including it
       // would feed its previous reflection back into the next cube capture.
-      if (mesh.metadata?.sourceName?.startsWith('Lago /')) continue
+      if (mesh.metadata?.waterSurface || mesh.metadata?.sourceName?.startsWith('Lago /')) continue
       if (mesh.metadata?.kind === 'strada-cockpit-mirror-surface') continue
       list.push(mesh)
     }
