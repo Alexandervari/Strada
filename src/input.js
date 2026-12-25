@@ -54,7 +54,7 @@ export class Input {
     addEventListener('pointermove',e=>this.deck.move(e),{passive:true})
     for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,e=>this.deck.end(e.pointerId))
     addEventListener('resize',()=>this.deck.clear())
-    addEventListener('gamepaddisconnected',()=>{this.pad=null;this.pressed=[];this.feedback.attach(null)})
+    addEventListener('gamepaddisconnected',()=>{this.pad=null;this.pressed=[];this.menuAxis={x:0,y:0};this.feedback.attach(null)})
     addEventListener('blur',()=>this.clear())
     addEventListener('contextmenu',e=>{if(e.target.closest?.('#touch'))e.preventDefault()})
   }
