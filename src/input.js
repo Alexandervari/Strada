@@ -1,7 +1,7 @@
 import {clamp} from './route.js'
 import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
-import {layoutForGamepad,buttonValue,axisValue,applyDeadzone,DEADZONE_LEVELS,SENSITIVITY_LEVELS} from './gamepad.js'
+import {layoutForGamepad,menuButtonCode,buttonValue,axisValue,applyDeadzone,DEADZONE_LEVELS,SENSITIVITY_LEVELS} from './gamepad.js'
 
 const commands={
   Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
@@ -87,12 +87,12 @@ export class Input {
         const active=buttonValue(pad,i)>.52
         if(active&&!this.pressed[i]){
           this.controller=true
-          const code=app.menu.page==='settings'&&i===layout.paddleDownButton?'KeyQ':
-            app.menu.page==='settings'&&i===layout.paddleUpButton?'KeyE':
-            app.menu.page==='photo'&&i===layout.paddleDownButton?'KeyF':
-            app.menu.page==='photo'&&i===layout.paddleUpButton?'KeyG':
-            app.prefs.gearbox&&!app.menu.page&&i===layout.paddleDownButton?'KeyZ':
-            app.prefs.gearbox&&!app.menu.page&&i===layout.paddleUpButton?'KeyX':layout.buttons[i]
+          const code=app.menu.page?(
+              app.menu.page==='photo'&&i===layout.paddleDownButton?'KeyF':
+              app.menu.page==='photo'&&i===layout.paddleUpButton?'KeyG':
+              menuButtonCode(pad,i,app.prefs.padLayout)
+            ):app.prefs.gearbox&&i===layout.paddleDownButton?'KeyZ':
+              app.prefs.gearbox&&i===layout.paddleUpButton?'KeyX':layout.buttons[i]
           if(!app.audio.ac)app.audio.start()
           if(code){
             if(app.menu.page)app.menu.key(code)
