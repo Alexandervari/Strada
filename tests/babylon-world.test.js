@@ -172,3 +172,38 @@ test('synchronizes live world material colour, opacity and roughness', () => {
   scene.dispose()
   engine.dispose()
 })
+
+
+
+test('updates live environment vertex buffers when source geometry changes', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const values = [0, 0, 0, 1, 0, 0, 0, 1, 0]
+  const position = {
+    count: 3,
+    version: 0,
+    getX(i) { return values[i * 3] },
+    getY(i) { return values[i * 3 + 1] },
+    getZ(i) { return values[i * 3 + 2] }
+  }
+  const sourceMesh = mesh('deforming-terrain')
+  sourceMesh.geometry.attributes.position = position
+  const source = {
+    uuid: 'dynamic-world-root',
+    name: 'dynamic-world',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [sourceMesh]
+  }
+  const mirror = createBabylonWorldMirror(scene, source, 'dynamic-world')
+  const converted = mirror.getChildMeshes()[0]
+  assert.equal(converted.getVerticesData('position')[3], 1)
+  values[3] = 2.25
+  position.version++
+  syncBabylonWorldMirror(mirror, source)
+  assert.equal(converted.getVerticesData('position')[3], 2.25)
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
