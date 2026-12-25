@@ -22,7 +22,10 @@ export const groups=[
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],
     ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
-    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
+    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.'],
+    ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
+    ['padDeadzone','Steering deadzone','Ignore small stick movements to prevent unwanted steering drift.'],
+    ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.']
   ]],
   ['View',[
     ['camera','Camera','Choose where to sit. Cycle cameras while driving with C.'],
