@@ -114,6 +114,30 @@ test('separates cockpit rear-view polygons from the converted cabin mesh', () =>
 })
 
 
+test('uses a dedicated reflective Babylon material for lake tiles', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const lakeTile = mesh('Lago / 512')
+  lakeTile.material = { name: 'lake-shader', uniforms: { onda: { value: { isTexture: true } } } }
+  const source = {
+    uuid: 'lake-root',
+    name: 'Shores of Lago di Sera',
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [lakeTile]
+  }
+  const mirror = createBabylonWorldMirror(scene, source, 'lake')
+  const converted = mirror.getChildMeshes()[0]
+  assert.equal(converted.metadata.waterSurface, true)
+  assert.equal(converted.material.name, 'strada-native-lake-water')
+  assert.ok(converted.material.specularPower > 100)
+  assert.ok(converted.material.specularColor.b > converted.material.diffuseColor.b)
+  disposeBabylonWorldMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
+
 test('preserves material groups for buildings and other multi-material world meshes', () => {
   const engine = new NullEngine()
   const scene = new Scene(engine)
