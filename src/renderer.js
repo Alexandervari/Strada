@@ -679,7 +679,7 @@ export class Renderer {
       crashFx:this.crashes,
       traffic:[...this.trafficPool.values()],
       worldRoots:[
-        this.sky,this.villages?.root,this.bridges?.root,this.basin?.root,
+        this.villages?.root,this.bridges?.root,this.basin?.root,
         this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
         this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
         this.cascade?.root,this.understory?.root,this.observatory?.root,
