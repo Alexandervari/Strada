@@ -3,10 +3,13 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
+import { MultiMaterial } from '@babylonjs/core/Materials/multiMaterial.js'
+import { SubMesh } from '@babylonjs/core/Meshes/subMesh.js'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
 import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js'
 import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 
-const BabylonCore = { MeshBuilder, Mesh, TransformNode, VertexData, StandardMaterial, Color3, Vector3, Quaternion }
+const BabylonCore = { MeshBuilder, Mesh, TransformNode, VertexData, StandardMaterial, MultiMaterial, SubMesh, Texture, Color3, Vector3, Quaternion }
 
 export function createVehicleProxy(scene, options = {}) {
   if (!scene) throw new TypeError('A Babylon scene is required')
@@ -91,7 +94,23 @@ function makeGeometryMesh(scene, source, name, material, B) {
   return mesh
 }
 
-function sourceMaterialToBabylon(sourceMaterial, scene, cache, B) {
+function sourceTextureToBabylon(source, scene, cache, B) {
+  if (!source) return null
+  if (cache.has(source)) return cache.get(source)
+  const image = source.image || source.source?.data
+  const url = image?.currentSrc || image?.src || image?.url
+  if (!url || typeof url !== 'string') return null
+  const texture = new B.Texture(url, scene, true, source.flipY !== false)
+  texture.name = source.name || 'strada-vehicle-texture'
+  texture.uScale = source.repeat?.x ?? 1
+  texture.vScale = source.repeat?.y ?? 1
+  texture.wrapU = source.wrapS === 1000 ? B.Texture.WRAP_ADDRESSMODE : B.Texture.CLAMP_ADDRESSMODE
+  texture.wrapV = source.wrapT === 1000 ? B.Texture.WRAP_ADDRESSMODE : B.Texture.CLAMP_ADDRESSMODE
+  cache.set(source, texture)
+  return texture
+}
+
+function sourceMaterialToBabylon(sourceMaterial, scene, cache, textures, B) {
   if (!sourceMaterial || typeof sourceMaterial !== 'object') return null
   if (cache.has(sourceMaterial)) return cache.get(sourceMaterial)
   const material = new B.StandardMaterial('strada-vehicle-' + (sourceMaterial.name || 'part'), scene)
@@ -103,8 +122,35 @@ function sourceMaterialToBabylon(sourceMaterial, scene, cache, B) {
   if (Number.isFinite(sourceMaterial.opacity)) material.alpha = sourceMaterial.opacity
   material.backFaceCulling = sourceMaterial.side !== 2
   material.wireframe = !!sourceMaterial.wireframe
+  material.diffuseTexture = sourceTextureToBabylon(sourceMaterial.map, scene, textures, B)
+  material.bumpTexture = sourceTextureToBabylon(sourceMaterial.normalMap, scene, textures, B)
+  material.emissiveTexture = sourceTextureToBabylon(sourceMaterial.emissiveMap, scene, textures, B)
+  material.opacityTexture = sourceTextureToBabylon(sourceMaterial.alphaMap, scene, textures, B)
   cache.set(sourceMaterial, material)
   return material
+}
+
+function sourceMaterialsToBabylon(sourceMaterials, scene, state, B) {
+  if (!Array.isArray(sourceMaterials)) {
+    return sourceMaterialToBabylon(sourceMaterials, scene, state.materials, state.textures, B)
+  }
+  if (state.materials.has(sourceMaterials)) return state.materials.get(sourceMaterials)
+  const multi = new B.MultiMaterial('strada-vehicle-multi-material', scene)
+  multi.subMaterials = sourceMaterials.map(material =>
+    sourceMaterialToBabylon(material, scene, state.materials, state.textures, B)
+  )
+  state.materials.set(sourceMaterials, multi)
+  return multi
+}
+
+function applyVehicleMaterialGroups(source, mesh, B) {
+  if (!Array.isArray(source.material) || !source.geometry?.groups?.length) return
+  mesh.subMeshes = []
+  const count = source.geometry.attributes.position.count
+  for (const group of source.geometry.groups) {
+    const index = Math.min(Math.max(0, group.materialIndex || 0), source.material.length - 1)
+    new B.SubMesh(index, 0, count, group.start, group.count, mesh)
+  }
 }
 
 // Convert the complete visible Object3D hierarchy, not only the outer shell
@@ -115,6 +161,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
   const root = new B.TransformNode('strada-live-vehicle', scene)
   root.rotationQuaternion = B.Quaternion.Identity()
   const materialCache = new Map()
+  const textureCache = new Map()
   const fallbackPaint = new B.StandardMaterial('strada-live-vehicle-default-paint', scene)
   fallbackPaint.diffuseColor = new B.Color3(0.39, 0.41, 0.45)
   fallbackPaint.specularColor = new B.Color3(0.42, 0.42, 0.42)
@@ -130,14 +177,11 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
     nodes.push({ source: sourceNode, node })
 
     if (sourceNode.geometry?.attributes?.position) {
-      const sourceMaterials = Array.isArray(sourceNode.material)
-        ? sourceNode.material
-        : [sourceNode.material]
-      const sourceMaterial = sourceMaterials.find(Boolean)
-      const material = sourceMaterialToBabylon(sourceMaterial, scene, materialCache, B) || fallbackPaint
+      const material = sourceMaterialsToBabylon(sourceNode.material, scene, { materials: materialCache, textures: textureCache }, B) || fallbackPaint
       const mesh = makeGeometryMesh(scene, sourceNode, 'strada-vehicle-part-' + parts.length, material, B)
       if (mesh) {
         mesh.parent = node
+        applyVehicleMaterialGroups(sourceNode, mesh, B)
         parts.push({ source: sourceNode, mesh })
       }
     }
@@ -147,7 +191,7 @@ export function createBabylonVehicleMirror(scene, source, BABYLON = BabylonCore)
 
   const roots = source.children?.length ? source.children : [source.shell, ...(source.rims || [])].filter(Boolean)
   for (const child of roots) buildNode(child, root)
-  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [fallbackPaint, ...new Set(materialCache.values())], paintMaterial: parts.find(part => part.source === source.shell)?.mesh.material || fallbackPaint }
+  root.metadata = { kind: 'strada-live-vehicle-mirror', source, parts, nodes, materials: [fallbackPaint, ...new Set(materialCache.values())], textures: [...textureCache.values()], paintMaterial: parts.find(part => part.source === source.shell)?.mesh.material || fallbackPaint }
   syncVehicleMirror(root, source, B)
   return root
 }
