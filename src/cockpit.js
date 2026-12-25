@@ -1130,7 +1130,7 @@ export async function loadCockpit(u){
   }
   const sunMap=new CabinLight(units,cockpitShaders.light,body,column,wheel,hands)
   const moveEye=camera=>units.cabinEye.value.copy(camera.position).sub(root.position).applyMatrix3(units.carInverse.value)
-  const api={root,depth,depthEnabled:false,pivot:column.position,selector:new T.Vector3(),moveEye,sunMap,update,reflect,imperial:false,hands:false,repair:weather.repair,impact:weather.impact}
+  const api={root,depth,depthEnabled:false,pivot:column.position,selector:new T.Vector3(),moveEye,sunMap,update,reflect,rearCamera:rearCam,imperial:false,hands:false,repair:weather.repair,impact:weather.impact}
   return api
 }
 
