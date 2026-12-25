@@ -180,7 +180,7 @@ export class BabylonSceneBridge {
     this.syncTraffic(environment.traffic)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
-    syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle)
+    syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle, this.worldMirrors)
     const dusk = environment.uniforms?.dusk?.value ?? environment.uniforms?.dusk ?? 0
     const projectedSun = projectSunToScreen(sourceCamera, environment.uniforms?.sun?.value)
     this.bloom?.update({ dusk, rain: environment.rain })
