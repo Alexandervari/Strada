@@ -34,6 +34,7 @@ test('mirrors a standalone dynamic mesh supplied as a world root', () => {
   const source = mesh('standalone-foliage', 3)
   const mirror = createBabylonWorldMirror(scene, source, 'foliage')
   assert.equal(mirror.getChildMeshes().length, 1)
+  assert.equal(mirror.position.x, 0)
   const converted = mirror.getChildMeshes()[0]
   assert.equal(converted.position.x, 3)
   source.position.x = 9
