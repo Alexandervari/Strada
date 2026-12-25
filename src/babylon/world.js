@@ -1,0 +1,162 @@
+import {
+  Mesh, TransformNode, VertexData, StandardMaterial, Texture, Color3,
+  Matrix, Vector3, Quaternion
+} from '@babylonjs/core'
+
+function sourceColor(value, fallback = [0.62, 0.65, 0.68]) {
+  if (!value) return fallback
+  if (typeof value.getHex === 'function') {
+    const hex = value.getHex()
+    return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]
+  }
+  if ([value.r, value.g, value.b].every(Number.isFinite)) return [value.r, value.g, value.b]
+  return fallback
+}
+
+function makeTexture(source, scene, cache) {
+  if (!source) return null
+  if (cache.has(source)) return cache.get(source)
+  const image = source.image || source.source?.data
+  const url = image?.currentSrc || image?.src || image?.url
+  if (!url || typeof url !== 'string') return null
+  const texture = new Texture(url, scene, true, source.flipY === false)
+  texture.name = source.name || 'strada-world-texture'
+  texture.uScale = source.repeat?.x ?? 1
+  texture.vScale = source.repeat?.y ?? 1
+  texture.wrapU = source.wrapS === 1000 ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE
+  texture.wrapV = source.wrapT === 1000 ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE
+  cache.set(source, texture)
+  return texture
+}
+
+function makeMaterial(source, scene, cache, textures) {
+  if (!source) return null
+  if (cache.has(source)) return cache.get(source)
+  const material = new StandardMaterial('strada-world-' + (source.name || 'material'), scene)
+  const color = sourceColor(source.color)
+  material.diffuseColor = new Color3(...color)
+  const emissive = sourceColor(source.emissive, [0, 0, 0])
+  material.emissiveColor = new Color3(...emissive)
+  material.specularColor = new Color3(...sourceColor(source.specular, [0.12, 0.12, 0.12]))
+  const roughness = Number.isFinite(source.roughness) ? source.roughness : 0.68
+  material.specularPower = Math.max(2, 2 + (1 - roughness) * 126)
+  material.alpha = Number.isFinite(source.opacity) ? source.opacity : 1
+  material.backFaceCulling = source.side !== 2
+  material.disableDepthWrite = source.depthWrite === false
+  material.diffuseTexture = makeTexture(source.map, scene, textures)
+  material.opacityTexture = makeTexture(source.alphaMap, scene, textures)
+  material.bumpTexture = makeTexture(source.normalMap, scene, textures)
+  material.emissiveTexture = makeTexture(source.emissiveMap, scene, textures)
+  material.metallic = Number.isFinite(source.metalness) ? source.metalness : 0
+  cache.set(source, material)
+  return material
+}
+
+function copyTransform(target, source) {
+  if (source.position) target.position.set(source.position.x || 0, source.position.y || 0, source.position.z || 0)
+  if (source.quaternion) {
+    target.rotationQuaternion ||= new Quaternion()
+    target.rotationQuaternion.set(source.quaternion.x, source.quaternion.y, source.quaternion.z, source.quaternion.w)
+  } else if (source.rotation) {
+    target.rotation.set(source.rotation.x || 0, source.rotation.y || 0, source.rotation.z || 0)
+  }
+  if (source.scale) target.scaling.set(source.scale.x, source.scale.y, source.scale.z)
+  target.setEnabled?.(source.visible !== false)
+  target.isVisible = source.visible !== false
+}
+
+function copyGeometry(source, target) {
+  const geometry = source.geometry
+  const position = geometry?.attributes?.position
+  if (!position) return false
+  const read = (attribute, size) => {
+    if (!attribute) return null
+    const values = new Float32Array(attribute.count * size)
+    for (let i = 0; i < attribute.count; i++) {
+      for (let c = 0; c < size; c++) {
+        const getter = c === 0 ? attribute.getX : c === 1 ? attribute.getY : c === 2 ? attribute.getZ : attribute.getW
+        values[i * size + c] = getter ? getter.call(attribute, i) : 0
+      }
+    }
+    return values
+  }
+  const data = new VertexData()
+  data.positions = read(position, 3)
+  data.normals = read(geometry.attributes.normal, 3)
+  data.uvs = read(geometry.attributes.uv, 2)
+  data.uvs2 = read(geometry.attributes.uv2, 2)
+  const index = geometry.index?.array
+  data.indices = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i)
+  data.applyToMesh(target, false)
+  return true
+}
+
+function buildNode(source, scene, parent, state) {
+  const node = source.isMesh || source.isSkinnedMesh || source.isInstancedMesh
+    ? new Mesh(source.name || 'strada-world-mesh', scene)
+    : new TransformNode(source.name || 'strada-world-node', scene)
+  node.parent = parent
+  copyTransform(node, source)
+  if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) {
+    if (copyGeometry(source, node)) {
+      const material = Array.isArray(source.material) ? source.material[0] : source.material
+      node.material = makeMaterial(material, scene, state.materials, state.textures)
+      node.isPickable = false
+      node.receiveShadows = true
+      node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
+      if (source.isInstancedMesh && source.count > 0 && typeof source.getMatrixAt === 'function') {
+        const matrix = { elements: new Array(16) }
+        const packed = new Float32Array(source.count * 16)
+        for (let i = 0; i < source.count; i++) {
+          source.getMatrixAt(i, matrix)
+          packed.set(matrix.elements, i * 16)
+        }
+        node.thinInstanceSetBuffer('matrix', packed, 16, true)
+      }
+    }
+  }
+  state.nodes.set(source, node)
+  for (const child of source.children || []) buildNode(child, scene, node, state)
+  return node
+}
+
+function topology(source, out = []) {
+  out.push(source, source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0)
+  for (const child of source.children || []) topology(child, out)
+  return out.join('|')
+}
+
+export function createBabylonWorldMirror(scene, source, name = 'world') {
+  if (!scene || !source) throw new TypeError('A Babylon scene and source root are required')
+  const root = new TransformNode('strada-world-' + name, scene)
+  const state = { nodes: new Map(), materials: new Map(), textures: new Map(), signature: '' }
+  const signature = topology(source)
+  for (const child of source.children || []) buildNode(child, scene, root, state)
+  copyTransform(root, source)
+  state.signature = signature
+  root.metadata = { kind: 'strada-world-mirror', source, state }
+  return root
+}
+
+export function syncBabylonWorldMirror(root, source) {
+  if (!root || !source || root.isDisposed()) return
+  const state = root.metadata.state
+  const signature = topology(source)
+  if (signature !== state.signature) {
+    const scene = root.getScene()
+    for (const child of [...root.getChildren()]) child.dispose(false, false)
+    state.nodes.clear()
+    for (const child of source.children || []) buildNode(child, scene, root, state)
+    state.signature = signature
+  }
+  copyTransform(root, source)
+  for (const [object, node] of state.nodes) copyTransform(node, object)
+}
+
+export function disposeBabylonWorldMirror(root) {
+  if (!root || root.isDisposed()) return
+  const state = root.metadata?.state
+  for (const material of state?.materials?.values?.() || []) material.dispose(false, true)
+  for (const texture of state?.textures?.values?.() || []) texture.dispose()
+  root.dispose(false, false)
+}
