@@ -243,6 +243,63 @@ function applyMaterialGroups(source, mesh) {
   }
 }
 
+function instanceCapacity(source) {
+  const attribute = source.instanceMatrix
+  return Math.max(0, attribute?.count ?? Math.floor((attribute?.array?.length || 0) / 16) ?? source.count ?? 0)
+}
+
+function syncInstanceBuffers(source, node) {
+  const capacity = instanceCapacity(source)
+  if (!capacity || typeof source.getMatrixAt !== 'function') return
+  const metadata = node.metadata || (node.metadata = {})
+  let matrices = metadata.instanceMatrices
+  if (!matrices || matrices.length !== capacity * 16) {
+    matrices = new Float32Array(capacity * 16)
+    metadata.instanceMatrices = matrices
+    metadata.instanceCapacity = capacity
+    metadata.instanceMatrixVersion = undefined
+    node.thinInstanceSetBuffer('matrix', matrices, 16, true)
+  }
+  const matrixVersion = source.instanceMatrix?.version
+  if (matrixVersion === undefined || matrixVersion !== metadata.instanceMatrixVersion) {
+    const matrix = { elements: new Array(16) }
+    for (let i = 0; i < Math.min(source.count || 0, capacity); i++) {
+      source.getMatrixAt(i, matrix)
+      matrices.set(matrix.elements, i * 16)
+    }
+    if (metadata.instanceMatrixVersion !== undefined) node.thinInstanceBufferUpdated('matrix')
+    metadata.instanceMatrixVersion = matrixVersion
+  }
+  const activeCount = Math.min(source.count || 0, capacity)
+  if (metadata.instanceCount !== activeCount) {
+    node.thinInstanceCount = activeCount
+    metadata.instanceCount = activeCount
+  }
+
+  const instanceColor = source.instanceColor
+  if (instanceColor?.array) {
+    const colorCapacity = Math.min(capacity, Math.floor(instanceColor.array.length / 3))
+    let colors = metadata.instanceColors
+    if (!colors || colors.length !== colorCapacity * 4) {
+      colors = new Float32Array(colorCapacity * 4)
+      metadata.instanceColors = colors
+      metadata.instanceColorVersion = undefined
+      node.thinInstanceSetBuffer('color', colors, 4, true)
+    }
+    const colorVersion = instanceColor.version
+    if (colorVersion === undefined || colorVersion !== metadata.instanceColorVersion) {
+      for (let i = 0; i < colorCapacity; i++) {
+        colors[i * 4] = instanceColor.array[i * 3]
+        colors[i * 4 + 1] = instanceColor.array[i * 3 + 1]
+        colors[i * 4 + 2] = instanceColor.array[i * 3 + 2]
+        colors[i * 4 + 3] = 1
+      }
+      if (metadata.instanceColorVersion !== undefined) node.thinInstanceBufferUpdated('color')
+      metadata.instanceColorVersion = colorVersion
+    }
+  }
+}
+
 function buildNode(source, scene, parent, state) {
   const node = source.isMesh || source.isSkinnedMesh || source.isInstancedMesh
     ? new Mesh(source.name || 'strada-world-mesh', scene)
@@ -263,29 +320,7 @@ function buildNode(source, scene, parent, state) {
       node.receiveShadows = true
       node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh', geometryVersions: captureGeometryVersions(source.geometry) }
       if (hasRearMirror) createRearMirrorSurfaces(source, node, scene, state)
-      if (source.isInstancedMesh && source.count > 0 && typeof source.getMatrixAt === 'function') {
-        const matrix = { elements: new Array(16) }
-        const packed = new Float32Array(source.count * 16)
-        for (let i = 0; i < source.count; i++) {
-          source.getMatrixAt(i, matrix)
-          packed.set(matrix.elements, i * 16)
-        }
-        node.thinInstanceSetBuffer('matrix', packed, 16, true)
-        node.metadata.instanceMatrices = packed
-        node.metadata.instanceMatrixVersion = source.instanceMatrix?.version
-        if (source.instanceColor?.array) {
-          const colors = new Float32Array(source.count * 4)
-          for (let i = 0; i < source.count; i++) {
-            colors[i * 4] = source.instanceColor.array[i * 3]
-            colors[i * 4 + 1] = source.instanceColor.array[i * 3 + 1]
-            colors[i * 4 + 2] = source.instanceColor.array[i * 3 + 2]
-            colors[i * 4 + 3] = 1
-          }
-          node.thinInstanceSetBuffer('color', colors, 4, true)
-          node.metadata.instanceColors = colors
-          node.metadata.instanceColorVersion = source.instanceColor.version
-        }
-      }
+      if (source.isInstancedMesh) syncInstanceBuffers(source, node)
     }
   }
   state.nodes.set(source, node)
@@ -294,7 +329,7 @@ function buildNode(source, scene, parent, state) {
 }
 
 function topology(source, out = []) {
-  out.push(source.uuid || source.id || source.name || source.type || 'node', source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0, source.count || 0)
+  out.push(source.uuid || source.id || source.name || source.type || 'node', source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0, source.instanceMatrix?.count || 0)
   for (const child of source.children || []) topology(child, out)
   return out.join('|')
 }
@@ -333,33 +368,7 @@ export function syncBabylonWorldMirror(root, source) {
       const targets = Array.isArray(node.material?.subMaterials) ? node.material.subMaterials : [node.material]
       for (let i = 0; i < sources.length; i++) syncMaterialProperties(sources[i], targets[i])
     }
-    if (object.isInstancedMesh && node.metadata?.instanceMatrices && typeof object.getMatrixAt === 'function') {
-      const matrixVersion = object.instanceMatrix?.version
-      if (matrixVersion === undefined || matrixVersion !== node.metadata.instanceMatrixVersion) {
-        const matrix = { elements: new Array(16) }
-        const packed = node.metadata.instanceMatrices
-        for (let i = 0; i < object.count; i++) {
-          object.getMatrixAt(i, matrix)
-          packed.set(matrix.elements, i * 16)
-        }
-        node.thinInstanceBufferUpdated('matrix')
-        node.metadata.instanceMatrixVersion = matrixVersion
-      }
-      if (object.instanceColor?.array && node.metadata.instanceColors) {
-        const colorVersion = object.instanceColor.version
-        if (colorVersion === undefined || colorVersion !== node.metadata.instanceColorVersion) {
-          const colors = node.metadata.instanceColors
-          for (let i = 0; i < object.count; i++) {
-            colors[i * 4] = object.instanceColor.array[i * 3]
-            colors[i * 4 + 1] = object.instanceColor.array[i * 3 + 1]
-            colors[i * 4 + 2] = object.instanceColor.array[i * 3 + 2]
-            colors[i * 4 + 3] = 1
-          }
-          node.thinInstanceBufferUpdated('color')
-          node.metadata.instanceColorVersion = colorVersion
-        }
-      }
-    }
+    if (object.isInstancedMesh) syncInstanceBuffers(object, node)
   }
   return topologyChanged
 }
