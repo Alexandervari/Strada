@@ -144,7 +144,7 @@ export function drift(d,l){
   const pile=noise(d*.056,Math.sign(l)*8+.047*width)+.313*noise(d*.311,l*.651)
   return (.023+.287*smooth(-.223,.794,pile))*line*verge
 }
-export function terrainHeight(d,l){
+export function terrainHeight(d,l,target){
   if(l< -32){
     // Continue the road section down to the actual water level. The old
     // profile resumed climbing offshore and was cut off at a constant
@@ -222,7 +222,7 @@ export function terrainHeight(d,l){
   }
   let final=mix(y,Math.min(-3,y-51),notch)
   if(l>25){
-    const p=sidePoint(d,l)
+    const p=sidePoint(d,l,0,target)
     const n=noise(p.x*.006,p.z*.006)
     const far=altitude(d)+10+Math.min(126,l*.433)*(.68+.56*n)+noise(d*.019,l*.052)*6
     final=mix(final,far,smooth(25,84,l))
