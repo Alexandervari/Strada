@@ -29,6 +29,14 @@ function makeTexture(source, scene, cache) {
   return texture
 }
 
+function uniformTexture(source, names) {
+  for (const name of names) {
+    const value = source.uniforms?.[name]?.value
+    if (value && (value.image || value.source?.data || value.isTexture)) return value
+  }
+  return null
+}
+
 function makeMaterial(source, scene, cache, textures) {
   if (!source) return null
   if (cache.has(source)) return cache.get(source)
@@ -43,7 +51,13 @@ function makeMaterial(source, scene, cache, textures) {
   material.alpha = Number.isFinite(source.opacity) ? source.opacity : 1
   material.backFaceCulling = source.side !== 2
   material.disableDepthWrite = source.depthWrite === false
-  material.diffuseTexture = makeTexture(source.map, scene, textures)
+  const shaderTexture = uniformTexture(source, ['botany', 'treeline', 'bark', 'slate', 'schist', 'fields', 'weather', 'chip', 'groves', 'beads'])
+  material.diffuseTexture = makeTexture(source.map || shaderTexture, scene, textures)
+  if (shaderTexture && ['botany', 'treeline'].some(name => source.uniforms?.[name]?.value === shaderTexture)) {
+    material.useAlphaFromDiffuseTexture = true
+    material.transparencyMode = StandardMaterial.MATERIAL_ALPHATEST
+    material.alphaCutOff = 0.4
+  }
   material.opacityTexture = makeTexture(source.alphaMap, scene, textures)
   material.bumpTexture = makeTexture(source.normalMap, scene, textures)
   material.emissiveTexture = makeTexture(source.emissiveMap, scene, textures)
