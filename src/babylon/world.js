@@ -1,5 +1,5 @@
 import {
-  Mesh, TransformNode, VertexData, StandardMaterial, Texture, Color3,
+  Mesh, TransformNode, VertexData, StandardMaterial, MultiMaterial, SubMesh, Texture, Color3,
   Matrix, Vector3, Quaternion
 } from '@babylonjs/core'
 
@@ -185,6 +185,26 @@ function createRearMirrorSurfaces(source, parent, scene, state) {
   }
 }
 
+function makeMeshMaterial(source, scene, state) {
+  if (!Array.isArray(source)) return makeMaterial(source, scene, state.materials, state.textures)
+  if (state.materials.has(source)) return state.materials.get(source)
+  const multi = new MultiMaterial('strada-world-multi-material', scene)
+  multi.subMaterials = source.map(material => makeMaterial(material, scene, state.materials, state.textures))
+  state.materials.set(source, multi)
+  return multi
+}
+
+function applyMaterialGroups(source, mesh) {
+  const groups = source.geometry?.groups || []
+  const materials = Array.isArray(source.material) ? source.material : null
+  if (!materials || !groups.length) return
+  mesh.subMeshes = []
+  for (const group of groups) {
+    const materialIndex = Math.min(Math.max(0, group.materialIndex || 0), materials.length - 1)
+    new SubMesh(materialIndex, 0, source.geometry.attributes.position.count, group.start, group.count, mesh)
+  }
+}
+
 function buildNode(source, scene, parent, state) {
   const node = source.isMesh || source.isSkinnedMesh || source.isInstancedMesh
     ? new Mesh(source.name || 'strada-world-mesh', scene)
@@ -194,9 +214,13 @@ function buildNode(source, scene, parent, state) {
   if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) {
     const hasRearMirror = materialHasRearView(source.material)
     if (copyGeometry(source, node, hasRearMirror)) {
-      const material = Array.isArray(source.material) ? source.material[0] : source.material
-      node.material = makeMaterial(material, scene, state.materials, state.textures)
-      if (node.material && (source.instanceColor || source.geometry?.attributes?.color)) node.material.useVertexColors = true
+      node.material = makeMeshMaterial(source.material, scene, state)
+      applyMaterialGroups(source, node)
+      if (node.material && (source.instanceColor || source.geometry?.attributes?.color)) {
+        for (const material of (node.material.subMaterials || [node.material])) {
+          if (material) material.useVertexColors = true
+        }
+      }
       node.isPickable = false
       node.receiveShadows = true
       node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
