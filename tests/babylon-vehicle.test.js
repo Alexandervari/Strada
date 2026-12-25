@@ -206,3 +206,43 @@ test('preserves grouped body and glass materials in the Babylon vehicle mirror',
   scene.dispose()
   engine.dispose()
 })
+
+
+test('updates live deformed vehicle vertex buffers in Babylon', () => {
+  const engine = new NullEngine()
+  const scene = new Scene(engine)
+  const positions = [0, 0, 0, 1, 0, 0, 0, 1, 0]
+  const position = {
+    count: 3,
+    version: 0,
+    getX(i) { return positions[i * 3] },
+    getY(i) { return positions[i * 3 + 1] },
+    getZ(i) { return positions[i * 3 + 2] }
+  }
+  const part = {
+    name: 'deforming-shell',
+    visible: true,
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    geometry: { attributes: { position }, index: { array: new Uint16Array([0, 1, 2]) } },
+    material: { name: 'shell', color: { r: 0.4, g: 0.2, b: 0.1 } },
+    children: []
+  }
+  const source = {
+    position: { x: 0, y: 0, z: 0 },
+    quaternion: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+    children: [part]
+  }
+  const mirror = createBabylonVehicleMirror(scene, source)
+  const mesh = mirror.metadata.parts[0].mesh
+  assert.equal(mesh.getVerticesData('position')[3], 1)
+  positions[3] = 1.75
+  position.version++
+  syncVehicleMirror(mirror, source)
+  assert.equal(mesh.getVerticesData('position')[3], 1.75)
+  disposeBabylonVehicleMirror(mirror)
+  scene.dispose()
+  engine.dispose()
+})
