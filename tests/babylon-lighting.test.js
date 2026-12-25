@@ -77,6 +77,25 @@ test('registers and unregisters live road and vehicle shadow casters once', () =
   assert.ok(calls.some(call => Array.isArray(call) && call[0] === 'remove'))
 })
 
+test('reconciles shadow casters when a streamed root replaces its meshes', () => {
+  const { calls, BABYLON } = mockBabylon()
+  const rig = createBabylonLighting({ lights: [] }, {}, BABYLON)
+  let meshes = [{ name: 'old-village-block' }]
+  const root = { getChildMeshes: () => meshes }
+
+  registerBabylonShadowCasters(rig, root)
+  meshes = [{ name: 'new-village-block' }]
+  registerBabylonShadowCasters(rig, root)
+
+  assert.equal(rig.casters.size, 1)
+  assert.equal(rig.casters.has(meshes[0]), true)
+  assert.ok(calls.some(call => Array.isArray(call) && call[0] === 'remove' && call[1] === 'old-village-block'))
+  assert.ok(calls.some(call => Array.isArray(call) && call[0] === 'add' && call[1] === 'new-village-block'))
+
+  unregisterBabylonShadowCasters(rig, root)
+  assert.equal(rig.casters.size, 0)
+})
+
 test('uses one shared reflection strength and anchors the probe above the vehicle', () => {
   const { BABYLON } = mockBabylon()
   const roadMaterial = { reflectionTexture: null }
