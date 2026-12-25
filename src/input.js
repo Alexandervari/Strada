@@ -13,12 +13,7 @@ const directions={
   KeyQ:'lookLeft',KeyE:'lookRight',KeyB:'back'
 }
 const menuKeys=new Set(['KeyG','Enter','Equal','Minus','NumpadAdd','NumpadSubtract'])
-let appPrefs={}
-const calibrated=value=>applyDeadzone(
-  value,
-  DEADZONE_LEVELS[appPrefs.padDeadzone]??.08,
-  SENSITIVITY_LEVELS[appPrefs.padSensitivity]??1
-)
+
 export class Input {
   constructor(app){
     this.app=app
@@ -70,7 +65,11 @@ export class Input {
   }
   read(){
     const {app,values:v}=this
-    appPrefs=app.prefs
+    const calibrated=value=>applyDeadzone(
+      value,
+      DEADZONE_LEVELS[app.prefs.padDeadzone]??.08,
+      SENSITIVITY_LEVELS[app.prefs.padSensitivity]??1
+    )
     v.turn=v.throttle=v.brake=v.hand=v.look=v.back=0
     const apply=type=>{
       if(type==='left')v.turn--
