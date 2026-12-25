@@ -21,8 +21,7 @@ export const groups=[
     ['gearbox','Transmission','Shift manually with paddles or let the gearbox choose.'],
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],
-    ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
-    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
+    ['cinematic','Crash camera','Briefly slow down the view after a major collision.']
   ]],
   ['View',[
     ['camera','Camera','Choose where to sit. Cycle cameras while driving with C.'],
@@ -44,7 +43,7 @@ export const groups=[
     ['leftPedals','Pedal side','Swap steering and pedals for left-handed driving.'],
     ['controlSize','Control size','Choose touch targets that fit your hands.'],
     ['contrast','Visibility','Set the contrast of the controls over the road.']
-  ]  ]],
+  ]],
   ['Controller',[
     ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
     ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
