@@ -65,11 +65,10 @@ export class Input {
   }
   read(){
     const {app,values:v}=this
-    const calibrated=value=>applyDeadzone(
-      value,
-      DEADZONE_LEVELS[app.prefs.padDeadzone]??.08,
-      SENSITIVITY_LEVELS[app.prefs.padSensitivity]??1
-    )
+    const deadzone=DEADZONE_LEVELS[app.prefs.padDeadzone]??.08
+    const sensitivity=SENSITIVITY_LEVELS[app.prefs.padSensitivity]??1
+    const filtered=value=>applyDeadzone(value,deadzone,1)
+    const calibrated=value=>applyDeadzone(value,deadzone,sensitivity)
     v.turn=v.throttle=v.brake=v.hand=v.look=v.back=0
     const apply=type=>{
       if(type==='left')v.turn--
@@ -104,10 +103,10 @@ export class Input {
       }
       if(!app.menu.page){
         v.turn=calibrated(axisValue(pad,layout.steeringAxis))
-        v.brake=calibrated(buttonValue(pad,layout.brakeButton))
-        v.throttle=calibrated(buttonValue(pad,layout.throttleButton))
+        v.brake=filtered(buttonValue(pad,layout.brakeButton))
+        v.throttle=filtered(buttonValue(pad,layout.throttleButton))
         v.hand=buttonValue(pad,layout.handbrakeButton)
-        v.look=calibrated(axisValue(pad,layout.lookAxis))
+        v.look=filtered(axisValue(pad,layout.lookAxis))
         v.back=(!app.prefs.gearbox&&buttonValue(pad,5)>.49)||axisValue(pad,layout.backAxis)>.69?1:0
         if(v.throttle||v.brake||v.hand||v.look||v.back||Math.abs(v.turn)>.12)this.controller=true
         if((v.throttle||v.brake)&&!app.audio.ac)app.audio.start()
