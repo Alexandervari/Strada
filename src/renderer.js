@@ -626,7 +626,8 @@ export class Renderer {
       lensRadius:this.lens.radius,
       lensFocus:this.lens.focus,
       cameraFar:this.camera.far,
-      crashFx:this.crashes
+      crashFx:this.crashes,
+      traffic:[...this.trafficPool.values()]
     })
     const around=!!orbit||this.look.enabled||this.incident
     this.crinale.update(d,this.view,around)
