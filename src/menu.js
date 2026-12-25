@@ -184,7 +184,7 @@ export class Menu {
   build(){
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',keyboardControls:'Keyboard & Mouse',gamepadSettings:'PlayStation Controller',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const car=lineup[s.carId]
     const mark=this.app.journey.option(s)
@@ -224,19 +224,26 @@ export class Menu {
       footer=done?'':backHint
     }
     if(this.page==='controls'){
-      const keys=[['Accelerate',['W','↑']],['Brake / Reverse',['S','↓']],['Steer',['A','D','←','→']],['Handbrake',['Space']],['Paddles down / up',['Z','X']],['Recover & repair',['R']],['Camera',['C']],['Look left / right',['Q','E']],['Look back',['B']],['Cruise',['V']],['Photo mode',['P']],['Toggle HUD',['H']],['Sound / Next song',['M','N']],['Fullscreen',['F']],['Pause',['Esc']]]
-      body='<div class="stack">'+stats(keys.map(([name,keys])=>[name,keys.map(v=>'<kbd>'+v+'</kbd>').join('')]))+'<div class="detail">Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. On standard-mapped pads, LB/RB shift in Paddles mode; A/Cross is handbrake, Y/Triangle changes camera, X/Square recovers and Menu/Start pauses. On unmapped PlayStation USB adapters, Circle also pauses or goes back, while L1/R1 shift in Paddles mode. In Photo mode, use C to cycle views and F/G or L1/R1 for aperture and focus.</div></div>'
-      if(matchMedia('(pointer:coarse)').matches){
-        const sliding=p.steering===0
-        body='<div class="stack touchGuide">'+
-          [['steer','Steer',sliding?'Slide the wheel left or right. Release to centre it.':'Hold either direction. Slide between the two buttons to turn.'],
-          ['brake','Pedals','Press the tall pedal for power or the wide one to brake. Hold the brake at a stop to reverse. Slide down to ease off.'],
-          ['rear','Cameras','Tap the viewfinder to switch views. Hold the mirror to look behind you.'],
-          ['tune','Customise','Open Settings and select Touch to move the pedals or change steering and control size.'],
-          ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,title,desc])=>
-            '<div>'+icon(pic)+'<div><b>'+title+'</b><p>'+desc+'</p></div></div>').join('')+'</div>'
-      }
+      const keyboard='<svg viewBox="0 0 96 64" aria-hidden="true"><rect x="3" y="8" width="90" height="48" rx="7" fill="none" stroke="currentColor" stroke-width="3"/>'+Array.from({length:12},(_,i)=>'<rect x="'+(10+i%6*13)+'" y="'+(16+Math.floor(i/6)*13)+'" width="9" height="8" rx="1.5" fill="currentColor" opacity=".9"/>').join('')+'<rect x="27" y="43" width="42" height="5" rx="2.5" fill="currentColor"/></svg>'
+      const gamepad='<svg viewBox="0 0 96 64" aria-hidden="true"><path d="M25 15h46c8 0 13 6 16 15l5 19c2 8-7 12-13 6L66 44H30L17 55C11 61 2 57 4 49l5-19c3-9 8-15 16-15Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M25 25v16M17 33h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="69" cy="29" r="4" fill="currentColor"/><circle cx="80" cy="38" r="4" fill="currentColor"/><circle cx="58" cy="38" r="4" fill="currentColor"/><circle cx="69" cy="47" r="4" fill="currentColor"/></svg>'
+      const choice=(action,title,desc,mark)=>'<button class="row controlChoice" data-action="'+action+'"><span class="controlMark">'+mark+'</span><span class="controlCopy"><b>'+title+'</b><small>'+desc+'</small></span><span class="end">'+icon('arrow',17)+'</span></button>'
+      body='<div class="stack controlChoices"><p class="detail">Choose the control device you want to configure. Each profile has its own instructions and settings.</p>'+
+        choice('keyboardControls','Keyboard & Mouse','Keys, driving controls and shortcuts.',keyboard)+
+        choice('gamepadSettings','PlayStation Controller','Connection, button layout, stick sensitivity and vibration.',gamepad)+'</div>'
+      footer=hints(['select','Open','Enter'],['back','Back','Esc'])
+    }
+    if(this.page==='keyboardControls'){
+      const keys=[['Accelerate','W / ↑'],['Brake / Reverse','S / ↓'],['Steer','A / D / ← / →'],['Handbrake','Space'],['Paddles down / up','Z / X'],['Recover & repair','R'],['Camera','C'],['Look left / right','Q / E'],['Look back','B'],['Cruise','V'],['Photo mode','P'],['Toggle HUD','H'],['Sound / Next song','M / N'],['Fullscreen','F'],['Pause','Esc']]
+      body='<div class="stack"><div class="kicker">Keyboard profile</div>'+stats(keys)+'<p class="detail">Keyboard controls remain active while a controller is connected. You can switch between devices at any time.</p></div>'
       footer=hints(['back','Back','Esc'])
+    }
+    if(this.page==='gamepadSettings'){
+      const pad=this.app.input.pad
+      const device=pad?.id||'No controller detected'
+      const controllerGroup=groups.findIndex(([title])=>title==='Controller')
+      body='<div class="stack"><div class="kicker">Controller status</div><div class="subhead">'+(pad?'Connected':'Waiting for controller')+'</div><p class="detail">'+device+'</p><p class="detail">Use the D-pad to move, Cross / A to select and Circle / B to go back. L1 / LB and R1 / RB change categories in the main Settings screen.</p>'+
+        preferenceRows(this.app,labels,controllerGroup,false)+'</div>'
+      footer=hints(['decrease','Less','←'],['increase','More','→'],['back','Back','Esc'])
     }
     if(this.page==='settings'){
       body=preferenceRows(this.app,labels,this.group)
@@ -350,8 +357,9 @@ export class Menu {
     if(i!==this.index&&notify)this.app.audio.cue('tap')
     this.index=i
     this.items.forEach((b,k)=>b.classList.toggle('selected',k===i))
-    if(this.page==='settings'){
-      const [, ,help]=groups[this.group][1][i]
+    if(this.page==='settings'||this.page==='gamepadSettings'){
+      const group=this.page==='gamepadSettings'?groups.findIndex(([title])=>title==='Controller'):this.group
+      const [, ,help]=groups[group][1][i]
       const text=this.root.querySelector('.optionHelp')
       if(text)text.textContent=help
     }
@@ -370,7 +378,7 @@ export class Menu {
     }else this.highlight(this.index+step)
   }
   key(code){
-    if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
+    if(['settings','gamepadSettings'].includes(this.page)&&(code==='KeyQ'||code==='KeyE')){
       this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
       return
     }
@@ -418,7 +426,7 @@ export class Menu {
       }else if(this.page==='photo'){
         this.orbit.azimuth+=right?.139:-.139;limitView(this.orbit);app.invalidate()
       }else if(this.page==='lobby'&&['duo-car','duo-sector'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
-      else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
+      else if(this.page==='settings'||this.page==='gamepadSettings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
       else if(this.page==='trial')this.act('set-rival',right?1:-1)
       else if(this.page==='race')this.act('set-difficulty',right?1:-1)
       return
