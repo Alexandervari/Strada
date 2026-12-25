@@ -1,4 +1,7 @@
 import { createBabylonRuntime } from './runtime.js'
+import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { createRoadMaterials, createBabylonRoadChunk, disposeBabylonRoadChunk } from './road.js'
 import { createBabylonWorldMirror, syncBabylonWorldMirror, disposeBabylonWorldMirror } from './world.js'
 import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera } from './vehicle.js'
@@ -39,6 +42,8 @@ export class BabylonSceneBridge {
     this.sourceVehicle = null
     this.trafficMirrors = new Map()
     this.worldMirrors = new Map()
+    this.rearViewCamera = null
+    this.rearViewTexture = null
     this.lighting = null
     this.reflections = null
     this.effects = null
@@ -54,6 +59,14 @@ export class BabylonSceneBridge {
   async initialize() {
     this.runtime = await createBabylonRuntime(this.canvas, undefined, this.options)
     const scene = this.runtime.scene
+    scene.metadata ||= {}
+    this.rearViewCamera = new FreeCamera('strada-babylon-rear-view-camera', new Vector3(0, 2, 0), scene)
+    this.rearViewTexture = new RenderTargetTexture('strada-babylon-rear-view', { width: 672, height: 192 }, scene, false)
+    this.rearViewTexture.activeCamera = this.rearViewCamera
+    this.rearViewTexture.refreshRate = 1
+    this.rearViewTexture.renderList = []
+    scene.customRenderTargets.push(this.rearViewTexture)
+    scene.metadata.stradaRearViewTexture = this.rearViewTexture
     // Babylon's TAA pipeline must be attached before the other post-processes.
     const migrationProfile = this.options.profile === 'migration'
     this.temporalAA = migrationProfile ? null : new BabylonTemporalAA(scene, this.runtime.camera, this.options.temporalAA)
@@ -182,6 +195,7 @@ export class BabylonSceneBridge {
     this.syncWorld(environment.worldRoots)
     this.syncTraffic(environment.traffic)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
+    this.syncRearView(environment.rearCamera)
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
     syncBabylonReflections(this.reflections, this.runtime.camera, this.chunks, this.vehicle, this.worldMirrors)
     const dusk = environment.uniforms?.dusk?.value ?? environment.uniforms?.dusk ?? 0
@@ -219,6 +233,22 @@ export class BabylonSceneBridge {
     this.runtime.render()
   }
 
+  syncRearView(sourceCamera) {
+    if (!this.rearViewTexture || !sourceCamera) return
+    syncBabylonCamera(this.rearViewCamera, sourceCamera)
+    const meshes = []
+    const append = root => {
+      for (const mesh of root?.getChildMeshes?.(false) || []) {
+        if (mesh.metadata?.kind !== 'strada-cockpit-mirror-surface') meshes.push(mesh)
+      }
+    }
+    for (const root of this.chunks.values()) append(root)
+    for (const root of this.worldMirrors.values()) append(root)
+    append(this.vehicle)
+    for (const root of this.trafficMirrors.values()) append(root)
+    this.rearViewTexture.renderList = meshes
+  }
+
   resize() {
     this.runtime?.resize()
   }
@@ -245,6 +275,17 @@ export class BabylonSceneBridge {
       disposeBabylonWorldMirror(mirror)
     }
     this.worldMirrors.clear()
+    if (this.rearViewTexture) {
+      const targets = this.runtime?.scene?.customRenderTargets
+      if (targets) {
+        const index = targets.indexOf(this.rearViewTexture)
+        if (index >= 0) targets.splice(index, 1)
+      }
+      this.rearViewTexture.dispose()
+      this.rearViewTexture = null
+    }
+    this.rearViewCamera?.dispose()
+    this.rearViewCamera = null
     this.vehicle = null
     this.sourceVehicle = null
     this.effects?.dispose()
