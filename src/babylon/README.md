@@ -33,7 +33,7 @@ The source `Optics` implementation is not copied as one monolithic shader. Its t
 The Babylon renderer cannot become the default until each gate is completed and tested:
 
 1. Replace the current generic environment mirror with native Babylon terrain, vegetation, rocks, soil, cliffs and roadside structure builders; validate vegetation instancing and texture parity.
-2. Replace transitional traffic/vehicle and cockpit mirrors with native Babylon materials and animation; port rear-view mirrors, glass, lamps, damage and rivals.
+2. Replace transitional traffic/vehicle and cockpit materials with native Babylon materials and animation; complete rear-view mirror parity, glass, lamps, damage and rivals.
 3. Port weather, particles, water, reflections, shadows and post-processing with GPU-budget controls.
 4. Keep the existing simulation and gameplay contracts unchanged; compare route position, camera, vehicle state and input against the reference renderer.
 5. Run unit tests, browser smoke tests and long-session stability tests on the target Windows GPU.
