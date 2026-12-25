@@ -210,6 +210,7 @@ function buildNode(source, scene, parent, state) {
         }
         node.thinInstanceSetBuffer('matrix', packed, 16, true)
         node.metadata.instanceMatrices = packed
+        node.metadata.instanceMatrixVersion = source.instanceMatrix?.version
         if (source.instanceColor?.array) {
           const colors = new Float32Array(source.count * 4)
           for (let i = 0; i < source.count; i++) {
@@ -220,6 +221,7 @@ function buildNode(source, scene, parent, state) {
           }
           node.thinInstanceSetBuffer('color', colors, 4, true)
           node.metadata.instanceColors = colors
+          node.metadata.instanceColorVersion = source.instanceColor.version
         }
       }
     }
@@ -263,22 +265,30 @@ export function syncBabylonWorldMirror(root, source) {
   for (const [object, node] of state.nodes) {
     copyTransform(node, object)
     if (object.isInstancedMesh && node.metadata?.instanceMatrices && typeof object.getMatrixAt === 'function') {
-      const matrix = { elements: new Array(16) }
-      const packed = node.metadata.instanceMatrices
-      for (let i = 0; i < object.count; i++) {
-        object.getMatrixAt(i, matrix)
-        packed.set(matrix.elements, i * 16)
-      }
-      node.thinInstanceBufferUpdated('matrix')
-      if (object.instanceColor?.array && node.metadata.instanceColors) {
-        const colors = node.metadata.instanceColors
+      const matrixVersion = object.instanceMatrix?.version
+      if (matrixVersion === undefined || matrixVersion !== node.metadata.instanceMatrixVersion) {
+        const matrix = { elements: new Array(16) }
+        const packed = node.metadata.instanceMatrices
         for (let i = 0; i < object.count; i++) {
-          colors[i * 4] = object.instanceColor.array[i * 3]
-          colors[i * 4 + 1] = object.instanceColor.array[i * 3 + 1]
-          colors[i * 4 + 2] = object.instanceColor.array[i * 3 + 2]
-          colors[i * 4 + 3] = 1
+          object.getMatrixAt(i, matrix)
+          packed.set(matrix.elements, i * 16)
         }
-        node.thinInstanceBufferUpdated('color')
+        node.thinInstanceBufferUpdated('matrix')
+        node.metadata.instanceMatrixVersion = matrixVersion
+      }
+      if (object.instanceColor?.array && node.metadata.instanceColors) {
+        const colorVersion = object.instanceColor.version
+        if (colorVersion === undefined || colorVersion !== node.metadata.instanceColorVersion) {
+          const colors = node.metadata.instanceColors
+          for (let i = 0; i < object.count; i++) {
+            colors[i * 4] = object.instanceColor.array[i * 3]
+            colors[i * 4 + 1] = object.instanceColor.array[i * 3 + 1]
+            colors[i * 4 + 2] = object.instanceColor.array[i * 3 + 2]
+            colors[i * 4 + 3] = 1
+          }
+          node.thinInstanceBufferUpdated('color')
+          node.metadata.instanceColorVersion = colorVersion
+        }
       }
     }
   }
