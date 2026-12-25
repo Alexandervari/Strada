@@ -616,19 +616,6 @@ export class Renderer {
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
-    this.babylonBridge?.syncFrame(this.car,this.camera,{
-      uniforms:this.u,
-      rain:this.u.rain.value,
-      time:s.time??time,
-      speed:s.vel,
-      motion:shutter,
-      still,
-      lensRadius:this.lens.radius,
-      lensFocus:this.lens.focus,
-      cameraFar:this.camera.far,
-      crashFx:this.crashes,
-      traffic:[...this.trafficPool.values()]
-    })
     const around=!!orbit||this.look.enabled||this.incident
     this.crinale.update(d,this.view,around)
     this.bridges.update(d,this.view,around)
@@ -678,6 +665,28 @@ export class Renderer {
     this.prevView=this.camIndex
     this.force=false
     this.visible(d,around?this.view.back:74,this.view.ahead)
+    this.scene.updateMatrixWorld(true)
+    this.babylonBridge?.syncFrame(this.car,this.camera,{
+      uniforms:this.u,
+      rain:this.u.rain.value,
+      time:s.time??time,
+      speed:s.vel,
+      motion:shutter,
+      still,
+      lensRadius:this.lens.radius,
+      lensFocus:this.lens.focus,
+      cameraFar:this.camera.far,
+      crashFx:this.crashes,
+      traffic:[...this.trafficPool.values()],
+      worldRoots:[
+        this.sky,this.villages?.root,this.bridges?.root,this.basin?.root,
+        this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
+        this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
+        this.cascade?.root,this.understory?.root,this.observatory?.root,
+        this.timing?.root,this.crinale?.root,this.lampGlass?.root,
+        this.forte?.root,this.wings?.root,this.porto?.root
+      ]
+    })
     this.r.setRenderTarget(this.mainTarget)
     const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
