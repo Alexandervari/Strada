@@ -8,7 +8,6 @@ const BabylonCore = { Mesh, TransformNode, VertexData, StandardMaterial, Color3 
 
 const palette = {
   road: [0.105, 0.118, 0.128],
-  hill: [0.245, 0.285, 0.225],
   hard: [0.37, 0.385, 0.39],
   sign: [0.72, 0.735, 0.70],
   stream: [0.095, 0.29, 0.36]
