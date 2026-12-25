@@ -323,6 +323,31 @@ export class Renderer {
     if(this.car)bridge.setVehicle(this.car)
     return bridge
   }
+  syncBabylonFrame(s,time,shutter,still,d){
+    this.babylonBridge?.syncFrame(this.car,this.camera,{
+      uniforms:this.u,
+      rain:this.u.rain.value,
+      time:s.time??time,
+      distance:d,
+      speed:s.vel,
+      motion:shutter,
+      still,
+      lensRadius:this.lens.radius,
+      lensFocus:this.lens.focus,
+      cameraFar:this.camera.far,
+      crashFx:this.crashes,
+      traffic:[...this.trafficPool.values()],
+      rearCamera:this.cockpit?.rearCamera,
+      worldRoots:[
+        this.villages?.root,this.bridges?.root,this.basin?.root,
+        this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
+        this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
+        this.cascade?.root,this.understory?.root,this.observatory?.root,
+        this.timing?.root,this.crinale?.root,this.lampGlass?.root,
+        this.leaves?.mesh
+      ]
+    })
+  }
   stream(d,jump=false){
     const c=Math.floor(d/CHUNK)
     if(this.index===c&&!jump)return
@@ -626,6 +651,15 @@ export class Renderer {
     this.sprigs.update(this.nature,around,this.force)
     this.understory.update(this.nature,around,this.force,this.camera)
     this.riva.update(this.nature,around,this.force,this.camera)
+    if(this.babylonBridge?.options.primaryRenderer){
+      this.prevView=this.camIndex
+      this.force=false
+      this.visible(d,around?this.view.back:74,this.view.ahead)
+      this.scene.updateMatrixWorld(true)
+      this.syncBabylonFrame(s,time,shutter,still,d)
+      this.frame++
+      return
+    }
     const request=this.sunCache.begin(d,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
     this.sunCache.advance(this.u,d,this.u.clock.value,!!request)
     if(request)this.shadow(request)
@@ -666,28 +700,7 @@ export class Renderer {
     this.force=false
     this.visible(d,around?this.view.back:74,this.view.ahead)
     this.scene.updateMatrixWorld(true)
-    this.babylonBridge?.syncFrame(this.car,this.camera,{
-      uniforms:this.u,
-      rain:this.u.rain.value,
-      time:s.time??time,
-      distance:d,
-      speed:s.vel,
-      motion:shutter,
-      still,
-      lensRadius:this.lens.radius,
-      lensFocus:this.lens.focus,
-      cameraFar:this.camera.far,
-      crashFx:this.crashes,
-      traffic:[...this.trafficPool.values()],
-      rearCamera:this.cockpit?.rearCamera,
-      worldRoots:[
-        this.villages?.root,this.bridges?.root,this.basin?.root,
-        this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
-        this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
-        this.cascade?.root,this.understory?.root,this.observatory?.root,
-        this.timing?.root,this.crinale?.root,this.lampGlass?.root
-      ]
-    })
+    this.syncBabylonFrame(s,time,shutter,still,d)
     this.r.setRenderTarget(this.mainTarget)
     const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
