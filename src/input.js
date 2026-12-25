@@ -20,6 +20,7 @@ export class Input {
     this.keys=new Set()
     this.deck=new TouchDeck(app.prefs)
     this.pressed=[]
+    this.menuAxis={x:0,y:0}
     this.pad=null
     this.feedback=new Feedback()
     this.readPads=true
@@ -61,6 +62,7 @@ export class Input {
     this.feedback.stop()
     this.keys.clear()
     this.deck.clear()
+    this.menuAxis={x:0,y:0}
     this.values.turn=this.values.throttle=this.values.brake=this.values.hand=this.values.look=this.values.back=0
   }
   read(){
@@ -101,7 +103,15 @@ export class Input {
         }
         this.pressed[i]=active
       }
-      if(!app.menu.page){
+      if(app.menu.page){
+        const x=axisValue(pad,0),y=axisValue(pad,1)
+        const nextX=x>.58?1:x<-.58?-1:0
+        const nextY=y>.58?1:y<-.58?-1:0
+        if(nextX&&nextX!==this.menuAxis.x)app.menu.key(nextX>0?'ArrowRight':'ArrowLeft')
+        if(nextY&&nextY!==this.menuAxis.y)app.menu.key(nextY>0?'ArrowDown':'ArrowUp')
+        this.menuAxis={x:nextX,y:nextY}
+      }else{
+        this.menuAxis={x:0,y:0}
         v.turn=calibrated(axisValue(pad,layout.steeringAxis))
         v.brake=filtered(buttonValue(pad,layout.brakeButton))
         v.throttle=filtered(buttonValue(pad,layout.throttleButton))
