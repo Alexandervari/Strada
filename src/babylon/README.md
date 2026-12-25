@@ -1,49 +1,44 @@
 # Babylon rendering layer
 
-The Babylon rendering layer is developed additively alongside STRADA's existing renderer. Its modules are small and independently testable, and the original game systems remain the source of truth.
+The Babylon rendering layer is being migrated from an additive preview toward the primary renderer. The work is deliberately staged: simulation, route generation, vehicle dynamics, input, audio and HUD remain authoritative until their visual counterparts have been ported and verified. The Three.js renderer is retained as a rollback/reference path during migration.
+
+## Current migration baseline
+
+The explicit `?babylon=1` preview now requires WebGPU. It does not silently fall back to WebGL: if WebGPU is unavailable or initialization fails, the preview reports a startup failure while the existing game remains available. The preview uses the `migration` profile, which bounds GPU work by disabling TAA, glare, motion blur and depth of field, reducing shadow-map and reflection-probe sizes, lowering probe refresh frequency and shrinking particle pools.
+
+The normal game startup is not yet Babylon-primary. This is intentional: the current Babylon scene contains converted road packets and a live vehicle mirror, but does not yet contain parity for the full landscape, vegetation, architecture, traffic, cockpit, weather, damage, mirrors and original post-processing. Switching the main canvas before those systems are ported would produce an incomplete game.
 
 ## Runtime
 
-`runtime.js` creates a WebGPU-first backend and falls back to Babylon WebGL when WebGPU is unavailable or initialization fails. It does not create a second application loop: STRADA owns simulation timing, and the bridge renders only when explicitly enabled.
+`runtime.js` owns Babylon engine and scene lifetime. The migration path can require WebGPU and refuses to create a WebGL renderer in that mode. Device/context loss is reported once and stops further scene submissions until the runtime is rebuilt. STRADA remains the owner of simulation timing; Babylon renders only when the bridge is explicitly called.
 
 ## Road and vehicle boundaries
 
 `road.js` converts CPU road packets from the existing route generator into Babylon meshes. It preserves positions, normals, UVs, indices and road metadata.
 
-`vehicle.js` creates a visual proxy and synchronizes its transform from the existing vehicle. It does not replace vehicle physics, the original vehicle model or driving controls.
+`vehicle.js` mirrors the live vehicle geometry and transforms. The source Three.js vehicle still owns physics, deformation and animation. This mirror is transitional and must be replaced by Babylon-native vehicle assets and animation before Three.js can be removed.
 
 ## Lighting, shadows and reflections
 
-`lighting.js` maps STRADA's live sun, key-light, bounce and mist values to Babylon lights. The shadow generator uses a bounded directional-light frustum, a 2K default map and exponential blur. Streamed road meshes and the vehicle proxy are registered and unregistered as shadow casters with chunk lifetime.
+`lighting.js` maps STRADA's live sun, key-light, bounce and mist values to Babylon lights. Shadow and reflection settings are bounded by the migration profile. These are not yet visual equivalents of the source custom shadow atlas, scheduled cube capture or planar road mirror.
 
-The environment reflection probe follows the vehicle rather than the chase camera. Its shared cube texture has one global reflection strength; the probe does not capture the vehicle itself. This is an initial approximation of STRADA's environment probe, not a replacement for its custom shadow atlas, scheduled cube capture or planar road mirror.
+## Effects and post-processing
 
-## Effects
+`effects.js` mirrors a bounded subset of rain and crash smoke/sparks into Babylon pools. The migration profile uses smaller pools.
 
-`effects.js` mirrors a bounded subset of rain and crash smoke/sparks into Babylon pools. The source weather and crash systems remain unchanged.
+The source `Optics` implementation is not copied as one monolithic shader. Its temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response must be ported and validated as separate passes. The migration profile temporarily omits the most expensive/least validated Babylon passes; this is a performance baseline, not final visual parity.
 
-## Post-processing
+## Required migration gates
 
-The original `Optics` implementation is intentionally not copied as one monolithic shader. It combines temporal reprojection, depth-aware reconstruction, aerial perspective, glare extraction, radial scattering, motion blur, depth of field and film response. Babylon ports are introduced as separate passes, tested individually, and compared against the still-active source renderer before any handoff.
+The Babylon renderer cannot become the default until each gate is completed and tested:
 
-`temporal-aa.js` is initialized first because Babylon requires its TAA pipeline to be first in the camera's post-process chain. It uses an 8-sample history and color clamping. WebGL2 uses the velocity pre-pass for history reprojection. Babylon 9.40.0's WebGPU engine does not expose the MRT allocation required by this pre-pass, so WebGPU safely disables reprojection and turns off history during camera movement instead of producing unvalidated trails.
-
-`color-grading.js` ports contrast, saturation, warm dusk response, cool shadow toe, vignette, highlight shoulder and subtle grain.
-
-`bloom.js` enables only Babylon's bloom stage in a dedicated `DefaultRenderingPipeline`; unrelated pipeline effects remain disabled. Threshold, weight, blur kernel and scale are independently configurable.
-
-`glare.js` performs thresholded radial sampling toward the projected STRADA sun position and adds a restrained warm scattering contribution. It does not replace the original shadow-map volumetric shafts or multi-resolution glare extraction.
-
-`motion-blur.js` adds a restrained radial screen-space blur driven by the original STRADA motion-enable state and vehicle speed. It remains off unless the source renderer enables motion blur. This is a lightweight preview approximation; it does not yet reproduce the original depth-aware per-pixel camera reprojection or isolate every moving object from the background.
-
-`depth-of-field.js` uses Babylon's scene depth renderer and depth-aware neighbourhood taps to blur out-of-focus surfaces. It follows the original lens contract: it is enabled only during still/photo exposure when the source lens aperture is non-zero, and its focus target comes from the source lens distance. This first pass is an approximation of the original multi-view iris integration.
-
-## Live application boundary
-
-The existing renderer loop contains optional bridge synchronization hooks, but the Babylon bridge is not automatically enabled by the normal game startup. This keeps the shipped/default rendering path unchanged while the preview renderer is developed and validated. Enabling the bridge requires an explicit canvas and call to `enableBabylonBridge`.
+1. Port streamed terrain, vegetation, rocks, soil, cliffs and all roadside structures.
+2. Port traffic, rivals, cockpit, mirrors, glass, lamps, damage and vehicle animation.
+3. Port weather, particles, water, reflections, shadows and post-processing with GPU-budget controls.
+4. Keep the existing simulation and gameplay contracts unchanged; compare route position, camera, vehicle state and input against the reference renderer.
+5. Run unit tests, browser smoke tests and long-session stability tests on the target Windows GPU.
+6. Make Babylon/WebGPU the sole renderer, then remove Three.js only after parity and rollback checks pass.
 
 ## Testing
 
-The Node suite uses Babylon's `NullEngine` or injected compatible classes for lifecycle and data-boundary tests. A Playwright smoke test also launches Chromium with SwiftShader and renders the full post-processing stack through both the WebGPU runtime and WebGL2 fallback. It checks shader/runtime errors, depth-texture availability, temporal reprojection capability and cleanup.
-
-This browser test is a software-GPU smoke test, not a visual-quality or performance comparison on physical hardware. The preview must still be compared side-by-side with the active Three.js renderer on the target GPU.
+The Node suite uses Babylon's `NullEngine` or injected compatible classes for lifecycle and data-boundary tests. The Playwright smoke test uses software rendering and is not a substitute for performance or stability testing on the target AMD GPU.
