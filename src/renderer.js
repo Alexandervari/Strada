@@ -670,6 +670,7 @@ export class Renderer {
       uniforms:this.u,
       rain:this.u.rain.value,
       time:s.time??time,
+      distance:d,
       speed:s.vel,
       motion:shutter,
       still,
