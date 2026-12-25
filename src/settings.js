@@ -32,12 +32,6 @@ export const groups=[
     ['layout','Instruments','Minimal removes the route map and tachometer.'],
     ['imperial','Speed & distance','Use miles and mph or kilometres and km/h.']
   ]],
-  ['Controller',[
-    ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
-    ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
-    ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.'],
-    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
-  ]],
   ['Audio',[
     ['muted','Sound','Mute or restore the entire mix.'],
     ['sfx','Engine & road','Adjust the engine, traffic, weather and impact sounds.'],
@@ -50,8 +44,14 @@ export const groups=[
     ['leftPedals','Pedal side','Swap steering and pedals for left-handed driving.'],
     ['controlSize','Control size','Choose touch targets that fit your hands.'],
     ['contrast','Visibility','Set the contrast of the controls over the road.']
-  ]]
-]
+  ]  ]],
+  ['Controller',[
+    ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
+    ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
+    ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.'],
+    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
+  ]],
+ ]
 export function lockReason(app,key){
   const s=app.state,event=s.racing||s.competing
   if(s.pair&&['weather','sky'].includes(key))return 'Set by host'
