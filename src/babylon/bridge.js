@@ -270,7 +270,7 @@ export class BabylonSceneBridge {
     }
     for (const mirror of this.trafficMirrors.values()) {
       unregisterBabylonShadowCasters(this.lighting, mirror)
-      mirror.dispose(false, false)
+      disposeBabylonVehicleMirror(mirror)
     }
     this.trafficMirrors.clear()
     for (const mirror of this.worldMirrors.values()) {
