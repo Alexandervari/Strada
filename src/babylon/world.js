@@ -163,7 +163,7 @@ function copyGeometry(source, target, excludeRearMirrors = false) {
   } else {
     data.indices = indices
   }
-  data.applyToMesh(target, false)
+  data.applyToMesh(target, true)
   return true
 }
 
