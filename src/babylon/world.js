@@ -312,11 +312,12 @@ export function createBabylonWorldMirror(scene, source, name = 'world') {
 }
 
 export function syncBabylonWorldMirror(root, source) {
-  if (!root || !source || root.isDisposed()) return
+  if (!root || !source || root.isDisposed()) return false
   const state = root.metadata.state
   state.frame = (state.frame || 0) + 1
   const signature = state.frame % 30 === 0 ? topology(source) : state.signature
-  if (signature !== state.signature) {
+  const topologyChanged = signature !== state.signature
+  if (topologyChanged) {
     const scene = root.getScene()
     for (const child of [...root.getChildren()]) child.dispose(false, false)
     state.nodes.clear()
@@ -360,6 +361,7 @@ export function syncBabylonWorldMirror(root, source) {
       }
     }
   }
+  return topologyChanged
 }
 
 export function disposeBabylonWorldMirror(root) {
