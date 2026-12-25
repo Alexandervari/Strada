@@ -268,7 +268,8 @@ function instanceCapacity(source) {
 
 function syncInstanceBuffers(source, node) {
   const capacity = instanceCapacity(source)
-  if (!capacity || typeof source.getMatrixAt !== 'function') return
+  const sourceMatrices = source.instanceMatrix?.array
+  if (!capacity || !sourceMatrices || sourceMatrices.length < capacity * 16) return
   const metadata = node.metadata || (node.metadata = {})
   let matrices = metadata.instanceMatrices
   if (!matrices || matrices.length !== capacity * 16) {
@@ -280,11 +281,9 @@ function syncInstanceBuffers(source, node) {
   }
   const matrixVersion = source.instanceMatrix?.version
   if (matrixVersion === undefined || matrixVersion !== metadata.instanceMatrixVersion) {
-    const matrix = { elements: new Array(16) }
-    for (let i = 0; i < Math.min(source.count || 0, capacity); i++) {
-      source.getMatrixAt(i, matrix)
-      matrices.set(matrix.elements, i * 16)
-    }
+    const activeCount = Math.min(source.count || 0, capacity)
+    matrices.fill(0)
+    matrices.set(sourceMatrices.subarray(0, activeCount * 16), 0)
     if (metadata.instanceMatrixVersion !== undefined) node.thinInstanceBufferUpdated('matrix')
     metadata.instanceMatrixVersion = matrixVersion
   }
