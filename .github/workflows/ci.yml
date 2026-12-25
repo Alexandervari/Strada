@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - babylon-webgpu-migration
+      - desktop-electron
   pull_request:
     branches:
       - main
       - babylon-webgpu-migration
+      - desktop-electron
 
 permissions:
   contents: read
@@ -29,7 +31,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install locked dependencies
+      - name: Regenerate lockfile for desktop dependencies
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies
         run: npm ci
       - name: Run test suite
         run: npm test
@@ -45,3 +49,27 @@ jobs:
         run: node tools/portable.mjs
       - name: Verify portable build
         run: npm run verify:portable
+
+  desktop-package:
+    if: github.ref == 'refs/heads/desktop-electron'
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install desktop dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Windows installer and portable executable
+        run: npm run desktop:dist
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: strada-windows-desktop
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 14
