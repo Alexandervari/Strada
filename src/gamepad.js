@@ -49,3 +49,16 @@ export function axisValue(pad,index){
   const value=pad?.axes?.[index]
   return Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0
 }
+
+export function menuButtonCode(pad,index,preference=0){
+  const layout=layoutForGamepad(pad,preference)
+  if(index===12)return 'ArrowUp'
+  if(index===13)return 'ArrowDown'
+  if(index===14)return 'ArrowLeft'
+  if(index===15)return 'ArrowRight'
+  if(index===(layout===STANDARD_PAD?0:1))return 'Enter'
+  if(index===(layout===STANDARD_PAD?1:2))return 'Escape'
+  if(index===layout.paddleDownButton)return 'KeyQ'
+  if(index===layout.paddleUpButton)return 'KeyE'
+  return layout.buttons[index]??null
+}
