@@ -101,17 +101,29 @@ test('reports unavailable rendering backends', async () => {
   )
 })
 
-test('removes canvas listeners and releases resources on dispose', async () => {
+test('releases WebGPU resources on dispose without binding WebGL-only canvas events', async () => {
   const canvas = canvasStub()
   const mock = createBabylon()
   const runtime = await createBabylonRuntime(canvas, mock.namespace)
 
-  assert.ok(canvas.listeners.has('webglcontextlost'))
+  assert.equal(runtime.backend, 'webgpu')
+  assert.equal(canvas.listeners.has('webglcontextlost'), false)
   runtime.dispose()
   assert.equal(canvas.listeners.size, 0)
   assert.equal(runtime.engine, null)
   assert.equal(runtime.scene, null)
   runtime.dispose()
+})
+
+test('binds and removes the WebGL context-loss listener on the WebGL backend', async () => {
+  const canvas = canvasStub()
+  const mock = createBabylon({ webgpuSupported: false })
+  const runtime = await createBabylonRuntime(canvas, mock.namespace)
+
+  assert.equal(runtime.backend, 'webgl')
+  assert.ok(canvas.listeners.has('webglcontextlost'))
+  runtime.dispose()
+  assert.equal(canvas.listeners.size, 0)
 })
 
 
