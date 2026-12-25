@@ -113,3 +113,44 @@ test('removes canvas listeners and releases resources on dispose', async () => {
   assert.equal(runtime.scene, null)
   runtime.dispose()
 })
+
+
+test('strict WebGPU mode never falls back to WebGL when unsupported', async () => {
+  const mock = createBabylon({ webgpuSupported: false })
+  await assert.rejects(
+    createBabylonRuntime(canvasStub(), mock.namespace, { requireWebGPU: true }),
+    /requires WebGPU/
+  )
+  assert.equal(mock.calls.includes('webgl:create'), false)
+})
+
+test('strict WebGPU mode rejects initialization failure without creating WebGL', async () => {
+  const mock = createBabylon({ webgpuFails: true })
+  await assert.rejects(
+    createBabylonRuntime(canvasStub(), mock.namespace, { requireWebGPU: true }),
+    /WebGPU initialization failed/
+  )
+  assert.equal(mock.calls.includes('webgpu:dispose'), true)
+  assert.equal(mock.calls.includes('webgl:create'), false)
+})
+
+test('WebGPU device loss is reported once and stops further rendering', async () => {
+  const mock = createBabylon()
+  const lost = {
+    callback: null,
+    add(callback) { this.callback = callback; return callback },
+    remove() { this.callback = null }
+  }
+  mock.namespace.WebGPUEngine.prototype.onDeviceLostObservable = lost
+  let reports = 0
+  const runtime = await createBabylonRuntime(canvasStub(), mock.namespace, {
+    requireWebGPU: true,
+    onDeviceLost: () => { reports++ }
+  })
+  lost.callback?.({ reason: 'test' })
+  lost.callback?.({ reason: 'duplicate' })
+  runtime.render()
+  assert.equal(reports, 1)
+  assert.equal(mock.calls.includes('scene:render'), false)
+  runtime.dispose()
+})
