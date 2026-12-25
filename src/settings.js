@@ -24,7 +24,7 @@ export const groups=[
     ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
     ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.'],
     ['padLayout','Controller layout','Choose automatic detection or force the PlayStation USB or standard button layout.'],
-    ['padDeadzone','Steering deadzone','Ignore small stick movements to prevent unwanted steering drift.'],
+    ['padDeadzone','Controller deadzone','Ignore small stick or trigger movements to prevent unwanted input drift.'],
     ['padSensitivity','Steering sensitivity','Adjust how quickly steering responds as you move the left stick.']
   ]],
   ['View',[
