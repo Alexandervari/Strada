@@ -87,7 +87,7 @@ function makeGeometryMesh(scene, source, name, material, B) {
   data.indices = geometry.index
     ? Array.from(geometry.index.array)
     : Array.from({ length: position.count }, (_, index) => index)
-  data.applyToMesh(mesh, false)
+  data.applyToMesh(mesh, true)
   mesh.material = material
   mesh.isPickable = false
   mesh.isVisible = source.visible !== false
