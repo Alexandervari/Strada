@@ -19,7 +19,7 @@ function makeTexture(source, scene, cache) {
   const image = source.image || source.source?.data
   const url = image?.currentSrc || image?.src || image?.url
   if (!url || typeof url !== 'string') return null
-  const texture = new Texture(url, scene, true, source.flipY === false)
+  const texture = new Texture(url, scene, true, source.flipY !== false)
   texture.name = source.name || 'strada-world-texture'
   texture.uScale = source.repeat?.x ?? 1
   texture.vScale = source.repeat?.y ?? 1
@@ -47,7 +47,10 @@ function makeMaterial(source, scene, cache, textures) {
   material.opacityTexture = makeTexture(source.alphaMap, scene, textures)
   material.bumpTexture = makeTexture(source.normalMap, scene, textures)
   material.emissiveTexture = makeTexture(source.emissiveMap, scene, textures)
-  material.metallic = Number.isFinite(source.metalness) ? source.metalness : 0
+  if (Number.isFinite(source.metalness) && source.metalness > 0) {
+    const strength = 0.12 + source.metalness * 0.58
+    material.specularColor.scaleInPlace(1 - source.metalness).addInPlace(material.diffuseColor.scale(strength))
+  }
   cache.set(source, material)
   return material
 }
@@ -112,6 +115,7 @@ function buildNode(source, scene, parent, state) {
           packed.set(matrix.elements, i * 16)
         }
         node.thinInstanceSetBuffer('matrix', packed, 16, true)
+        node.metadata.instanceMatrices = packed
       }
     }
   }
@@ -121,7 +125,7 @@ function buildNode(source, scene, parent, state) {
 }
 
 function topology(source, out = []) {
-  out.push(source, source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0)
+  out.push(source.uuid || source.id || source.name || source.type || 'node', source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0)
   for (const child of source.children || []) topology(child, out)
   return out.join('|')
 }
@@ -150,7 +154,18 @@ export function syncBabylonWorldMirror(root, source) {
     state.signature = signature
   }
   copyTransform(root, source)
-  for (const [object, node] of state.nodes) copyTransform(node, object)
+  for (const [object, node] of state.nodes) {
+    copyTransform(node, object)
+    if (object.isInstancedMesh && node.metadata?.instanceMatrices && typeof object.getMatrixAt === 'function') {
+      const matrix = { elements: new Array(16) }
+      const packed = node.metadata.instanceMatrices
+      for (let i = 0; i < object.count; i++) {
+        object.getMatrixAt(i, matrix)
+        packed.set(matrix.elements, i * 16)
+      }
+      node.thinInstanceBufferUpdated('matrix')
+    }
+  }
 }
 
 export function disposeBabylonWorldMirror(root) {
