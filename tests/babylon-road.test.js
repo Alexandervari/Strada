@@ -41,20 +41,20 @@ test('converts streamed road packets into a Babylon chunk hierarchy', () => {
   const root = createBabylonRoadChunk(scene, data, { start: 240, materials, BABYLON })
   assert.equal(root.name, 'strada-road-240')
   assert.equal(root.metadata.start, 240)
-  assert.equal(root.children.length, 2)
+  assert.equal(root.children.length, 1)
   assert.equal(root.children[0].material, materials.road)
   assert.equal(root.children[0].vertexData.positions, data[0].packet.position)
   assert.equal(root.children[0].vertexData.indices, data[0].packet.index)
-  assert.deepEqual(root.children[1].metadata.rails, [1, 2])
+  assert.equal(root.children.some(mesh => mesh.name === 'strada-hill'), false)
   assert.ok(calls.some(call => call[0] === 'apply' && call[1] === 'strada-road'))
 })
 
 test('creates independent Babylon materials for each road surface', () => {
   const { calls, BABYLON } = mockCore()
   const materials = createRoadMaterials({}, {}, BABYLON)
-  assert.deepEqual(Object.keys(materials).sort(), ['hard', 'hill', 'road', 'sign', 'stream'])
+  assert.deepEqual(Object.keys(materials).sort(), ['hard', 'road', 'sign', 'stream'])
   assert.equal(materials.road.backFaceCulling, false)
-  assert.ok(calls.filter(call => call[0] === 'material').length === 5)
+  assert.ok(calls.filter(call => call[0] === 'material').length === 4)
 })
 
 test('disposes chunk meshes and geometry through the chunk owner', () => {
