@@ -378,7 +378,7 @@ export class Menu {
     }else this.highlight(this.index+step)
   }
   key(code){
-    if(['settings','gamepadSettings'].includes(this.page)&&(code==='KeyQ'||code==='KeyE')){
+    if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
       this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
       return
     }
