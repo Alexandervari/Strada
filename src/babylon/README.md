@@ -14,7 +14,7 @@ The normal game startup is not yet Babylon-primary. This is intentional: the cur
 
 ## Road and vehicle boundaries
 
-`road.js` converts CPU road packets from the existing route generator into Babylon meshes. It preserves positions, normals, UVs, indices and road metadata.
+`road.js` converts CPU road packets from the existing route generator into Babylon meshes. It preserves positions, normals, UVs, indices and road metadata. `world.js` converts the current Three.js environment hierarchy into Babylon nodes/meshes, keeps source transforms and visibility synchronized, and converts common material channels and image URL textures. It is a migration adapter; custom shader programs are approximated and must be replaced by native Babylon materials before Three.js can be removed.
 
 `vehicle.js` now converts the complete visible vehicle object hierarchy into Babylon meshes and transform nodes, including nested body, glass, lamp and trim geometry where those parts are represented as mesh geometry. Nearby traffic vehicles are mirrored into a bounded Babylon pool (six in the migration profile). Live transforms, visibility and shell paint are synchronized. The source Three.js vehicle still owns physics, deformation shaders and animation; source-specific shader materials and texture pipelines are not yet visually equivalent. This is a real geometry port, but not yet a native Babylon vehicle implementation.
 
@@ -32,8 +32,8 @@ The source `Optics` implementation is not copied as one monolithic shader. Its t
 
 The Babylon renderer cannot become the default until each gate is completed and tested:
 
-1. Port streamed terrain, vegetation, rocks, soil, cliffs and all roadside structures.
-2. Replace the transitional traffic/vehicle mirrors with native Babylon materials and animation; then port rivals, cockpit, mirrors, glass, lamps and damage.
+1. Replace the current generic environment mirror with native Babylon terrain, vegetation, rocks, soil, cliffs and roadside structure builders; validate vegetation instancing and texture parity.
+2. Replace transitional traffic/vehicle and cockpit mirrors with native Babylon materials and animation; port rear-view mirrors, glass, lamps, damage and rivals.
 3. Port weather, particles, water, reflections, shadows and post-processing with GPU-budget controls.
 4. Keep the existing simulation and gameplay contracts unchanged; compare route position, camera, vehicle state and input against the reference renderer.
 5. Run unit tests, browser smoke tests and long-session stability tests on the target Windows GPU.
