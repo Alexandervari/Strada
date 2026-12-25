@@ -230,3 +230,121 @@
  #overlay:is(.pause,.settings,.controls,.lobby) .panel h1{font-size:25px}
  #overlay.settings .optionHelp{display:none}
 }
+
+
+/* STRADA premium menu pass — presentation only; actions and settings logic stay intact. */
+#overlay:is(.pause,.settings,.controls){
+ --gold:#f2b84b;
+ --panel-glass:linear-gradient(112deg,rgba(9,15,21,.97),rgba(13,22,30,.91) 68%,rgba(15,25,33,.72));
+}
+#overlay:is(.pause,.settings,.controls):before{
+ background:linear-gradient(90deg,rgba(5,10,15,.985) 0,rgba(8,15,22,.96) 55%,rgba(10,18,26,.82) 82%,transparent);
+}
+#overlay:is(.pause,.settings,.controls) .panel{
+ padding-top:clamp(25px,5.2vh,76px);
+}
+#overlay:is(.pause,.settings,.controls) .panel .brand{
+ opacity:.94;filter:drop-shadow(0 3px 15px #0008);
+}
+#overlay:is(.pause,.settings,.controls) .panel h1{
+ text-shadow:0 5px 28px #0009;letter-spacing:.015em;
+}
+#overlay.pause .panel nav{
+ gap:clamp(5px,.72vh,11px);padding:3px 9px 8px 2px;
+}
+#overlay.pause .panel nav .row{
+ min-height:clamp(48px,6.35vh,82px);border:1px solid #e9f2fa17;
+ border-left:3px solid transparent;border-radius:7px;
+ background:linear-gradient(105deg,#ffffff0b,#ffffff03 70%,transparent);
+ box-shadow:0 5px 16px #00000018;
+}
+#overlay.pause .panel nav .row:before{display:none}
+#overlay.pause .panel nav .row:after{display:none}
+#overlay.pause .panel nav .row:is(.selected,:focus-visible){
+ border-color:#f3c66a72;border-left-color:#f2b84b;
+ background:linear-gradient(100deg,#f2b84b25,#ffffff0b 65%,#ffffff04);
+ box-shadow:inset 0 0 0 1px #f2b84b12,0 7px 22px #0005;
+}
+#overlay.pause .panel nav .row.selected>svg{color:#ffd47d}
+#overlay.pause .panel nav .row>.end{color:#d7e0e7a8}
+#overlay.settings .settingTabs{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
+ border:0;margin-top:clamp(15px,2.4vh,30px);padding:2px 2px 5px;
+}
+#overlay.settings .settingTabs button{
+ min-height:clamp(42px,5.4vh,66px);padding:.35em .45em;
+ border:1px solid #dce8f01c;border-radius:6px;
+ background:linear-gradient(145deg,#ffffff0d,#ffffff04);
+ color:#d5dce2;font-size:.78em;font-weight:570;
+ transition:background .16s ease,border-color .16s ease,color .16s ease;
+}
+#overlay.settings .settingTabs button:after{display:none}
+#overlay.settings .settingTabs button[aria-pressed=true]{
+ color:#ffe0a0;border-color:#e9b64f99;
+ background:linear-gradient(145deg,#f2b84b2b,#f2b84b0b);
+ box-shadow:inset 0 0 0 1px #f2b84b20,0 4px 14px #0003;
+}
+#overlay.settings .panel nav.setList{
+ gap:6px;margin-top:clamp(12px,2vh,24px);padding:2px 8px 8px 2px;
+}
+#overlay.settings .panel .setList .row{
+ min-height:clamp(51px,6.45vh,78px);padding:.45em .72em;
+ border:1px solid #dce8f018;border-radius:6px;
+ background:linear-gradient(105deg,#ffffff0a,#ffffff03 80%);
+}
+#overlay.settings .panel .setList .row:before,
+#overlay.settings .panel .setList .row:after{display:none}
+#overlay.settings .panel .setList .row:is(.selected,:focus-visible){
+ border-color:#e9b64f99;
+ background:linear-gradient(100deg,#f2b84b20,#ffffff08 75%);
+ box-shadow:inset 0 0 0 1px #f2b84b12,0 4px 15px #0003;
+}
+#overlay.settings .row .end.options{
+ padding:.28em .35em;border:1px solid #f2c66a35;border-radius:5px;
+ background:#f2b84b0d;
+}
+#overlay.settings .row .options svg{width:max(2em,36px);height:max(2em,36px)}
+#overlay.settings .row .switch{flex-shrink:0}
+#overlay.settings .optionHelp{
+ margin:clamp(10px,1.55vh,20px) .65em 0;padding:.78em .9em;
+ min-height:2.9em;border-left:2px solid #e9b64f88;
+ border-radius:0 5px 5px 0;background:linear-gradient(90deg,#f2b84b12,transparent);
+ color:#d0d8df;font-size:.79em;
+}
+#overlay.controls .controlChoices{gap:clamp(10px,1.5vh,18px)}
+#overlay.controls .controlChoice{
+ border:1px solid #e2edf01e;border-radius:9px;
+ background:linear-gradient(110deg,#ffffff0d,#ffffff03 76%);
+ box-shadow:0 8px 22px #0003;
+}
+#overlay.controls .controlChoice:is(.selected,:focus-visible){
+ border-color:#e9b64f99;
+ background:linear-gradient(105deg,#f2b84b20,#ffffff08 76%);
+ box-shadow:inset 0 0 0 1px #f2b84b17,0 8px 24px #0005;
+}
+#overlay.controls .controlMark{
+ border-color:#f2c66a45;background:linear-gradient(145deg,#f2b84b1b,#ffffff05);
+}
+#overlay:is(.pause,.settings,.controls) .hints{
+ padding:.48em .72em;border:1px solid #ffffff1a;border-radius:6px;
+ background:linear-gradient(100deg,#0a1119d9,#101820c9);
+ box-shadow:0 5px 22px #0004;
+}
+@media(max-width:750px) and (orientation:portrait){
+ #overlay.settings .settingTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #overlay.settings .settingTabs button{font-size:.69em;padding-inline:.16em;min-width:0}
+ #overlay.settings .panel .setList .row{min-height:clamp(48px,6.1vh,64px)}
+ #overlay.settings .optionHelp{font-size:.76em;padding:.62em .72em}
+ #overlay.pause .panel nav{gap:5px}
+}
+@media(max-height:550px){
+ #overlay.settings .settingTabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+ #overlay.settings .settingTabs button{font-size:11px;padding-inline:.12em;min-height:35px}
+ #overlay.settings .panel .setList .row{min-height:40px}
+ #overlay.settings .optionHelp{margin-top:5px;padding:.35em .6em;min-height:2em}
+ #overlay.pause .panel nav{gap:3px}
+ #overlay.pause .panel nav .row{min-height:clamp(39px,9.1vh,49px)}
+}
+@media(prefers-reduced-motion:reduce){
+ #overlay:is(.pause,.settings,.controls) *{transition:none!important;animation:none!important}
+}
