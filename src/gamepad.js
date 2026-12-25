@@ -29,7 +29,8 @@ export function layoutForGamepad(pad){
 export function buttonValue(pad,index){
   const button=pad?.buttons?.[index]
   if(typeof button==='number')return Number.isFinite(button)?Math.max(0,Math.min(1,button)):0
-  return button?.pressed?1:Number.isFinite(button?.value)?Math.max(0,Math.min(1,button.value)):0
+  if(Number.isFinite(button?.value))return Math.max(0,Math.min(1,button.value))
+  return button?.pressed?1:0
 }
 
 export function axisValue(pad,index){
