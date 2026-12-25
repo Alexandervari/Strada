@@ -104,19 +104,20 @@ test('uses one shared reflection strength and anchors the probe above the vehicl
   assert.equal(roadMaterial.reflectionTexture, reflections.probe.cubeTexture)
   assert.equal(streamMaterial.reflectionTexture, reflections.probe.cubeTexture)
   assert.equal(reflections.probe.cubeTexture.level, 0.16)
-  const roadMesh = { name: 'road' }, carMesh = { name: 'car' }
+  const roadMesh = { name: 'road', material: roadMaterial }, carMesh = { name: 'car' }
   const terrainMesh = { name: 'terrain' }
   const waterMesh = { name: 'lake', metadata: { sourceName: 'Lago / 512' } }
   const cockpitMirror = { name: 'mirror-surface', metadata: { kind: 'strada-cockpit-mirror-surface' } }
+  const reflectiveWorldMesh = { name: 'reflective-world', material: { reflectionTexture: reflections.probe.cubeTexture } }
   const chunks = new Map([[0, { getChildMeshes: () => [roadMesh] }]])
-  const worldMirrors = new Map([[{}, { getChildMeshes: () => [terrainMesh, waterMesh, cockpitMirror] }]])
+  const worldMirrors = new Map([[{}, { getChildMeshes: () => [terrainMesh, waterMesh, cockpitMirror, reflectiveWorldMesh] }]])
   const vehicle = {
     position: new BABYLON.Vector3(3, 2, 5),
     getChildMeshes: () => [carMesh]
   }
   const camera = { position: new BABYLON.Vector3(30, 40, 50) }
   syncBabylonReflections(reflections, camera, chunks, vehicle, worldMirrors)
-  assert.deepEqual(reflections.probe.renderList, [roadMesh, terrainMesh])
+  assert.deepEqual(reflections.probe.renderList, [terrainMesh])
   assert.deepEqual(
     [reflections.probe.position.x, reflections.probe.position.y, reflections.probe.position.z],
     [3, 3.224, 5]
