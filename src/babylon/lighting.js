@@ -107,24 +107,35 @@ export function createBabylonReflections(scene, materials = {}, options = {}, BA
   return { probe, materials, disposed: false }
 }
 
+function usesProbeReflection(mesh, probeTexture) {
+  const material = mesh?.material
+  const materials = Array.isArray(material) ? material : material?.subMaterials || [material]
+  return materials.some(item => item?.reflectionTexture === probeTexture)
+}
+
 export function syncBabylonReflections(reflections, camera, chunks, vehicle, worldMirrors, terrainChunks) {
   if (!reflections || reflections.disposed) return
   const list = reflections.probe.renderList || (reflections.probe.renderList = [])
+  const probeTexture = reflections.probe.cubeTexture
   list.length = 0
-  // The original environment probe follows the vehicle, not the chase
-  // camera. This keeps nearby road and landscape reflections spatially stable.
-  for (const root of chunks?.values?.() || []) {
-    for (const mesh of root.getChildMeshes?.(false) || []) list.push(mesh)
+  const appendProbeCasters = root => {
+    for (const mesh of root?.getChildMeshes?.(false) || []) {
+      // A mesh sampling the probe's cube texture cannot also render into that
+      // same texture. Excluding reflection receivers prevents a WebGPU
+      // TextureBinding/RenderAttachment feedback loop during cube capture.
+      if (usesProbeReflection(mesh, probeTexture)) continue
+      list.push(mesh)
+    }
   }
-  for (const root of terrainChunks?.values?.() || []) {
-    for (const mesh of root.getChildMeshes?.(false) || []) list.push(mesh)
-  }
+  // The probe follows the vehicle, not the chase camera, for stable nearby
+  // road and landscape reflections.
+  for (const root of chunks?.values?.() || []) appendProbeCasters(root)
+  for (const root of terrainChunks?.values?.() || []) appendProbeCasters(root)
   for (const root of worldMirrors?.values?.() || []) {
     for (const mesh of root.getChildMeshes?.(false) || []) {
-      // The lake is a reflective receiver, not a probe caster. Including it
-      // would feed its previous reflection back into the next cube capture.
       if (mesh.metadata?.waterSurface || mesh.metadata?.sourceName?.startsWith('Lago /')) continue
       if (mesh.metadata?.kind === 'strada-cockpit-mirror-surface') continue
+      if (usesProbeReflection(mesh, probeTexture)) continue
       list.push(mesh)
     }
   }
