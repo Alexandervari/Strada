@@ -69,6 +69,17 @@ function makeMaterial(source, scene, cache, textures) {
   return material
 }
 
+function syncMaterialProperties(source, material) {
+  if (!source || !material) return
+  if (source.color) material.diffuseColor.set(...sourceColor(source.color))
+  if (source.emissive) material.emissiveColor.set(...sourceColor(source.emissive, [0, 0, 0]))
+  if (source.specular) material.specularColor.set(...sourceColor(source.specular, [0.12, 0.12, 0.12]))
+  if (Number.isFinite(source.opacity)) material.alpha = source.opacity
+  if (Number.isFinite(source.roughness)) material.specularPower = Math.max(2, 2 + (1 - source.roughness) * 126)
+  if (source.depthWrite !== undefined) material.disableDepthWrite = source.depthWrite === false
+  if (source.transparent) material.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND
+}
+
 function copyTransform(target, source) {
   if (source.matrixAutoUpdate === false && source.matrix?.elements?.length === 16) {
     const matrix = Matrix.FromArray(source.matrix.elements)
@@ -288,6 +299,11 @@ export function syncBabylonWorldMirror(root, source) {
   copyTransform(root, source)
   for (const [object, node] of state.nodes) {
     copyTransform(node, object)
+    if (object.material) {
+      const sources = Array.isArray(object.material) ? object.material : [object.material]
+      const targets = Array.isArray(node.material?.subMaterials) ? node.material.subMaterials : [node.material]
+      for (let i = 0; i < sources.length; i++) syncMaterialProperties(sources[i], targets[i])
+    }
     if (object.isInstancedMesh && node.metadata?.instanceMatrices && typeof object.getMatrixAt === 'function') {
       const matrixVersion = object.instanceMatrix?.version
       if (matrixVersion === undefined || matrixVersion !== node.metadata.instanceMatrixVersion) {
