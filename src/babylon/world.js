@@ -72,7 +72,7 @@ function copyTransform(target, source) {
   target.isVisible = source.visible !== false
 }
 
-function copyGeometry(source, target) {
+function copyGeometry(source, target, excludeRearMirrors = false) {
   const geometry = source.geometry
   const position = geometry?.attributes?.position
   if (!position) return false
@@ -93,9 +93,59 @@ function copyGeometry(source, target) {
   data.uvs = read(geometry.attributes.uv, 2)
   data.uvs2 = read(geometry.attributes.uv2, 2)
   const index = geometry.index?.array
-  data.indices = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i)
+  const indices = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i)
+  const finish = geometry.attributes.finish
+  if (excludeRearMirrors && finish && index) {
+    data.indices = []
+    for (let i = 0; i + 2 < indices.length; i += 3) {
+      const surface = finish.getX ? finish.getX(indices[i + 2]) : finish.array[indices[i + 2] * finish.itemSize]
+      if (surface !== 24 && surface !== 25) data.indices.push(indices[i], indices[i + 1], indices[i + 2])
+    }
+  } else {
+    data.indices = indices
+  }
   data.applyToMesh(target, false)
   return true
+}
+
+function createRearMirrorSurfaces(source, parent, scene, state) {
+  const geometry = source.geometry
+  const finish = geometry?.attributes?.finish
+  const index = geometry?.index?.array
+  const position = geometry?.attributes?.position
+  if (!finish || !index || !position || !source.material?.uniforms?.rearView) return
+  const normals = geometry.attributes.normal
+  const uv = geometry.attributes.uv
+  for (const surface of [24, 25]) {
+    const indices = []
+    for (let i = 0; i + 2 < index.length; i += 3) {
+      const id = finish.getX ? finish.getX(index[i + 2]) : finish.array[index[i + 2] * finish.itemSize]
+      if (id === surface) indices.push(index[i], index[i + 1], index[i + 2])
+    }
+    if (!indices.length) continue
+    const mirror = new Mesh('strada-cockpit-rear-mirror-' + surface, scene)
+    const data = new VertexData()
+    data.positions = read(position, 3)
+    data.normals = read(normals, 3)
+    data.uvs = read(uv, 2)
+    data.indices = indices
+    data.applyToMesh(mirror, false)
+    mirror.parent = parent
+    mirror.isPickable = false
+    mirror.metadata = { kind: 'strada-cockpit-mirror-surface', surface }
+    const key = 'rear-mirror-' + surface
+    let material = state.materials.get(key)
+    if (!material) {
+      material = new StandardMaterial('strada-cockpit-rear-mirror-' + surface, scene)
+      material.diffuseTexture = scene.metadata?.stradaRearViewTexture || null
+      material.emissiveTexture = scene.metadata?.stradaRearViewTexture || null
+      material.disableLighting = true
+      material.backFaceCulling = false
+      material.specularColor = new Color3(0, 0, 0)
+      state.materials.set(key, material)
+    }
+    mirror.material = material
+  }
 }
 
 function buildNode(source, scene, parent, state) {
@@ -105,12 +155,14 @@ function buildNode(source, scene, parent, state) {
   node.parent = parent
   copyTransform(node, source)
   if (source.isMesh || source.isSkinnedMesh || source.isInstancedMesh) {
-    if (copyGeometry(source, node)) {
+    const hasRearMirror = !!source.material?.uniforms?.rearView
+    if (copyGeometry(source, node, hasRearMirror)) {
       const material = Array.isArray(source.material) ? source.material[0] : source.material
       node.material = makeMaterial(material, scene, state.materials, state.textures)
       node.isPickable = false
       node.receiveShadows = true
       node.metadata = { sourceName: source.name || '', sourceType: source.type || 'Mesh' }
+      if (hasRearMirror) createRearMirrorSurfaces(source, node, scene, state)
       if (source.isInstancedMesh && source.count > 0 && typeof source.getMatrixAt === 'function') {
         const matrix = { elements: new Array(16) }
         const packed = new Float32Array(source.count * 16)
@@ -137,7 +189,7 @@ function topology(source, out = []) {
 export function createBabylonWorldMirror(scene, source, name = 'world') {
   if (!scene || !source) throw new TypeError('A Babylon scene and source root are required')
   const root = new TransformNode('strada-world-' + name, scene)
-  const state = { nodes: new Map(), materials: new Map(), textures: new Map(), signature: '' }
+  const state = { nodes: new Map(), materials: new Map(), textures: new Map(), signature: '', frame: 0 }
   const signature = topology(source)
   for (const child of source.children || []) buildNode(child, scene, root, state)
   copyTransform(root, source)
