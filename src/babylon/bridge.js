@@ -1,5 +1,6 @@
 import { createBabylonRuntime } from './runtime.js'
 import { createRoadMaterials, createBabylonRoadChunk, disposeBabylonRoadChunk } from './road.js'
+import { createBabylonWorldMirror, syncBabylonWorldMirror, disposeBabylonWorldMirror } from './world.js'
 import { createBabylonVehicleMirror, syncVehicleMirror, syncBabylonCamera } from './vehicle.js'
 import {
   createBabylonLighting, syncBabylonLighting, registerBabylonShadowCasters,
@@ -37,6 +38,7 @@ export class BabylonSceneBridge {
     this.vehicle = null
     this.sourceVehicle = null
     this.trafficMirrors = new Map()
+    this.worldMirrors = new Map()
     this.lighting = null
     this.reflections = null
     this.effects = null
@@ -123,6 +125,26 @@ export class BabylonSceneBridge {
     registerBabylonShadowCasters(this.lighting, this.vehicle, false)
   }
 
+  syncWorld(roots = []) {
+    if (!this.runtime || this.disposed) return
+    const active = new Set(roots.filter(Boolean))
+    for (const source of active) {
+      let mirror = this.worldMirrors.get(source)
+      if (!mirror) {
+        mirror = createBabylonWorldMirror(this.runtime.scene, source, source.name || 'environment')
+        this.worldMirrors.set(source, mirror)
+        registerBabylonShadowCasters(this.lighting, mirror, true)
+      }
+      syncBabylonWorldMirror(mirror, source)
+    }
+    for (const [source, mirror] of this.worldMirrors) {
+      if (active.has(source)) continue
+      unregisterBabylonShadowCasters(this.lighting, mirror)
+      disposeBabylonWorldMirror(mirror)
+      this.worldMirrors.delete(source)
+    }
+  }
+
   syncTraffic(sources = []) {
     if (!this.runtime || this.disposed) return
     const limit = this.options.profile === 'migration'
@@ -154,6 +176,7 @@ export class BabylonSceneBridge {
     if (!this.runtime || this.disposed) return
     this.setVehicle(sourceVehicle)
     if (this.vehicle) syncVehicleMirror(this.vehicle, sourceVehicle)
+    this.syncWorld(environment.worldRoots)
     this.syncTraffic(environment.traffic)
     syncBabylonCamera(this.runtime.camera, sourceCamera)
     syncBabylonLighting(this.lighting, environment.uniforms, this.runtime.camera)
@@ -214,6 +237,11 @@ export class BabylonSceneBridge {
       mirror.dispose(false, false)
     }
     this.trafficMirrors.clear()
+    for (const mirror of this.worldMirrors.values()) {
+      unregisterBabylonShadowCasters(this.lighting, mirror)
+      disposeBabylonWorldMirror(mirror)
+    }
+    this.worldMirrors.clear()
     this.vehicle = null
     this.sourceVehicle = null
     this.effects?.dispose()
