@@ -16,7 +16,7 @@ The normal game startup is not yet Babylon-primary. This is intentional: the cur
 
 `road.js` converts CPU road packets from the existing route generator into Babylon meshes. It preserves positions, normals, UVs, indices and road metadata.
 
-`vehicle.js` mirrors the live vehicle geometry and transforms. The source Three.js vehicle still owns physics, deformation and animation. This mirror is transitional and must be replaced by Babylon-native vehicle assets and animation before Three.js can be removed.
+`vehicle.js` now converts the complete visible vehicle object hierarchy into Babylon meshes and transform nodes, including nested body, glass, lamp and trim geometry where those parts are represented as mesh geometry. Nearby traffic vehicles are mirrored into a bounded Babylon pool (six in the migration profile). Live transforms, visibility and shell paint are synchronized. The source Three.js vehicle still owns physics, deformation shaders and animation; source-specific shader materials and texture pipelines are not yet visually equivalent. This is a real geometry port, but not yet a native Babylon vehicle implementation.
 
 ## Lighting, shadows and reflections
 
@@ -33,7 +33,7 @@ The source `Optics` implementation is not copied as one monolithic shader. Its t
 The Babylon renderer cannot become the default until each gate is completed and tested:
 
 1. Port streamed terrain, vegetation, rocks, soil, cliffs and all roadside structures.
-2. Port traffic, rivals, cockpit, mirrors, glass, lamps, damage and vehicle animation.
+2. Replace the transitional traffic/vehicle mirrors with native Babylon materials and animation; then port rivals, cockpit, mirrors, glass, lamps and damage.
 3. Port weather, particles, water, reflections, shadows and post-processing with GPU-budget controls.
 4. Keep the existing simulation and gameplay contracts unchanged; compare route position, camera, vehicle state and input against the reference renderer.
 5. Run unit tests, browser smoke tests and long-session stability tests on the target Windows GPU.
