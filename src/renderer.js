@@ -683,8 +683,7 @@ export class Renderer {
         this.cockpit?.root,this.tunnels?.root,this.funivia?.root,this.stella?.root,
         this.riva?.root,this.nature?.root,this.ivy?.root,this.sprigs?.root,
         this.cascade?.root,this.understory?.root,this.observatory?.root,
-        this.timing?.root,this.crinale?.root,this.lampGlass?.root,
-        this.forte?.root,this.wings?.root,this.porto?.root
+        this.timing?.root,this.crinale?.root,this.lampGlass?.root
       ]
     })
     this.r.setRenderTarget(this.mainTarget)
