@@ -56,14 +56,18 @@ function makeMaterial(source, scene, cache, textures) {
 }
 
 function copyTransform(target, source) {
-  if (source.position) target.position.set(source.position.x || 0, source.position.y || 0, source.position.z || 0)
-  if (source.quaternion) {
+  if (source.matrixAutoUpdate === false && source.matrix?.elements?.length === 16) {
+    const matrix = Matrix.FromArray(source.matrix.elements)
+    target.rotationQuaternion ||= new Quaternion()
+    matrix.decompose(target.scaling, target.rotationQuaternion, target.position)
+  } else if (source.position) target.position.set(source.position.x || 0, source.position.y || 0, source.position.z || 0)
+  if (source.matrixAutoUpdate !== false && source.quaternion) {
     target.rotationQuaternion ||= new Quaternion()
     target.rotationQuaternion.set(source.quaternion.x, source.quaternion.y, source.quaternion.z, source.quaternion.w)
-  } else if (source.rotation) {
+  } else if (source.matrixAutoUpdate !== false && source.rotation) {
     target.rotation.set(source.rotation.x || 0, source.rotation.y || 0, source.rotation.z || 0)
   }
-  if (source.scale) target.scaling.set(source.scale.x, source.scale.y, source.scale.z)
+  if (source.matrixAutoUpdate !== false && source.scale) target.scaling.set(source.scale.x, source.scale.y, source.scale.z)
   target.setEnabled?.(source.visible !== false)
   target.isVisible = source.visible !== false
 }
@@ -125,7 +129,7 @@ function buildNode(source, scene, parent, state) {
 }
 
 function topology(source, out = []) {
-  out.push(source.uuid || source.id || source.name || source.type || 'node', source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0)
+  out.push(source.uuid || source.id || source.name || source.type || 'node', source.children?.length || 0, source.geometry?.uuid || '', source.geometry?.attributes?.position?.count || 0, source.count || 0)
   for (const child of source.children || []) topology(child, out)
   return out.join('|')
 }
